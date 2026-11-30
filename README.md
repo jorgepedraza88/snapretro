@@ -122,5 +122,4 @@ This project is still a Work in Progress (WIP). The following changes are planne
 - **Code Cleanup**: Review and refactor components where possible to improve code quality
 - **Complete Homepage**: Add documentation, GIFs, and information about data usage
 - **Improve ESLint Rules**: Enhance code consistency with better linting rules
-- **Enhance Typing Indicator**: Improve the behavior of the "Typing..." indicator during text entry
 - **Additional Export Options**: Enable more ways to export retrospective data

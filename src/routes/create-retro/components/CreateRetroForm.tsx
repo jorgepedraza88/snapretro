@@ -43,6 +43,7 @@ export function CreateRetroForm() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const setCurrentUser = usePresenceStore((state) => state.setCurrentUser);
+  const enterRetrospective = usePresenceStore((state) => state.enterRetrospective);
   const setAdminId = usePresenceStore((state) => state.setAdminId);
   const setSymmetricKey = usePresenceStore((state) => state.setSymmetricKey);
   const createRetroMutation = useCreateRetroMutation();
@@ -78,6 +79,8 @@ export function CreateRetroForm() {
         sectionsNumber: data.sectionsNumber
       });
 
+      // The host and the key below belong to the new retrospective.
+      enterRetrospective(retrospectiveId);
       setAdminId(adminId);
 
       const newSymmetricKey = generateSymmetricKey();

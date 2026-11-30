@@ -9,7 +9,7 @@ export function generateSymmetricKey(): string {
 }
 
 /**
- * Encrypts a message using a Base64 key with NaCl (XChaCha20-Poly1305).
+ * Encrypts a message using a Base64 key with NaCl secretbox (XSalsa20-Poly1305).
  */
 export function encryptMessage(message: string, keyBase64: string): string {
   if (!message) throw new Error('Message cannot be empty');
@@ -53,4 +53,19 @@ export function decryptMessage(encryptedMessageBase64: string, keyBase64: string
   }
 
   return encodeUTF8(decrypted);
+}
+
+/**
+ * Like decryptMessage, but returns null instead of throwing (e.g. a post encrypted with another
+ * key), so one unreadable post cannot break the page that renders it.
+ */
+export function tryDecryptMessage(
+  encryptedMessageBase64: string,
+  keyBase64: string
+): string | null {
+  try {
+    return decryptMessage(encryptedMessageBase64, keyBase64);
+  } catch {
+    return null;
+  }
 }

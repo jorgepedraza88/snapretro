@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { HiChatBubbleLeftRight } from 'react-icons/hi2';
+import { type RealtimeChannel } from '@supabase/supabase-js';
 
 import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
+import { createRealtimeChannel } from '@/lib/realtimeChannel';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
 import { ChatSidebar } from './ChatSidebar';
@@ -33,18 +35,28 @@ export function ChatButton() {
   };
 
   useEffect(() => {
-    const channel = supabase.channel(`notifications:${retrospectiveId}`);
+    let channel: RealtimeChannel | undefined;
+    let cancelled = false;
 
-    channel
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.CHAT_NOTIFICATION }, ({ payload }) => {
+    void createRealtimeChannel(`notifications:${retrospectiveId}`).then((ch) => {
+      if (cancelled) {
+        void supabase.removeChannel(ch);
+        return;
+      }
+
+      channel = ch;
+      ch.on('broadcast', { event: REALTIME_EVENT_KEYS.CHAT_NOTIFICATION }, ({ payload }) => {
         if (payload.user !== currentUser.id) {
           setChatNotification(true);
         }
-      })
-      .subscribe();
+      }).subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [retrospectiveId, currentUser.id]);
 

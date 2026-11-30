@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useOptimistic, useRef, useState } from 'react';
+import { startTransition, useOptimistic, useRef, useState } from 'react';
 import {
   HiPencil as EditIcon,
   HiTrash as RemoveIcon,
@@ -17,13 +17,16 @@ import {
 import { useUpdateSectionTitleMutation } from '@/hooks/api/mutation/useSectionMutations';
 import { useAddVoteMutation, useRemoveVoteMutation } from '@/hooks/api/mutation/useVoteMutations';
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
-import { decryptMessage, encryptMessage } from '@/lib/cryptoClient';
+import { encryptMessage, tryDecryptMessage } from '@/lib/cryptoClient';
 import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
-import { supabase } from '@/supabaseClient';
+import { useTypingStore } from '@/stores/useTypingStore';
 import { Button } from './ui/button';
 import { Card, CardDescription, CardTitle } from './ui/card';
 import { Input } from './ui/input';
+
+/** While typing, the `writing` broadcast is renewed at most this often (receivers expire it). */
+const TYPING_BROADCAST_INTERVAL_MS = 2000;
 
 interface RetroCardProps {
   title: string;
@@ -43,6 +46,10 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
 
   const { writingAction, revalidatePageBroadcast } = useRealtimeActions();
   const postFormRef = useRef<HTMLFormElement>(null);
+  const lastTypingBroadcastRef = useRef(0);
+  const isSomeoneElseTyping = useTypingStore(
+    (state) => (state.typingBySection[section.id]?.length ?? 0) > 0
+  );
 
   const createPostMutation = useCreatePostMutation();
   const deletePostMutation = useDeletePostMutation();
@@ -50,7 +57,6 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
   const removeVoteMutation = useRemoveVoteMutation();
   const updateSectionTitleMutation = useUpdateSectionTitleMutation();
 
-  const [isWriting, setIsWriting] = useState(false);
   const [isEditingSectionTitle, setIsEditingSectionTitle] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState(title);
 
@@ -62,40 +68,32 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
 
   const sortedPostsByVotes = optimisticPosts.sort((a, b) => b.votes.length - a.votes.length);
 
-  useEffect(() => {
-    const channel = supabase.channel(`retrospective:${retrospectiveId}`);
-
-    channel
-      .on('broadcast', { event: 'writing' }, ({ payload }) => {
-        if (section.id === payload.sectionId && currentUser.id !== payload.userId) {
-          setIsWriting(true);
-        }
-      })
-      .on('broadcast', { event: 'stop-writing' }, ({ payload }) => {
-        if (section.id === payload.sectionId) {
-          setIsWriting(false);
-        }
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleNewPostChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isWriting) {
-      setIsWriting(true);
-      writingAction(retrospectiveId, section.id, currentUser.id, 'start');
+  const stopTypingBroadcast = () => {
+    if (lastTypingBroadcastRef.current === 0) {
+      return;
     }
 
-    if (e.target.value === '') {
-      writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+    lastTypingBroadcastRef.current = 0;
+    writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+  };
 
+  const handleNewPostChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.value === '') {
+      stopTypingBroadcast();
       return;
+    }
+
+    const now = Date.now();
+    if (now - lastTypingBroadcastRef.current >= TYPING_BROADCAST_INTERVAL_MS) {
+      lastTypingBroadcastRef.current = now;
+      writingAction(retrospectiveId, section.id, currentUser.id, 'start');
     }
   };
 
   const handleSavePost = async (formData: FormData) => {
     const postContent = formData.get('content') as string;
 
-    writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+    stopTypingBroadcast();
 
     try {
       const temporalId = nanoid(5);
@@ -253,7 +251,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
                 currentUser.id === post.userId && retrospectiveData.allowMessages;
 
               const decryptedMessage = symmetricKey
-                ? decryptMessage(post.content, symmetricKey)
+                ? tryDecryptMessage(post.content, symmetricKey)
                 : null;
 
               if (!decryptedMessage) {
@@ -296,7 +294,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
           </div>
         </div>
       </Card>
-      {isWriting && (
+      {isSomeoneElseTyping && (
         <div className="mb-2 mt-2 flex gap-1">
           <WritingIcon className="text-gray-500" />
           <span className="text-xs text-gray-500">Typing...</span>

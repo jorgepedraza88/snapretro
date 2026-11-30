@@ -35,12 +35,20 @@ interface AdminMenuData {
 
 export function AdminMenu({ retrospectiveData }: { retrospectiveData: RetrospectiveData }) {
   const { hasRetroEnded } = useRetroContext();
-  const { currentUser, adminId } = usePresenceStore(
-    useShallow((state) => ({
-      adminId: state.adminId,
-      currentUser: state.currentUser
-    }))
+  const isCurrentUserAdmin = usePresenceStore(
+    (state) => state.adminId !== null && state.adminId === state.currentUser.id
   );
+
+  if (!isCurrentUserAdmin || hasRetroEnded) {
+    return null;
+  }
+
+  // Mounted only for the host, so the form starts from the current settings, also for a
+  // participant who has just become the host.
+  return <AdminMenuForm retrospectiveData={retrospectiveData} />;
+}
+
+function AdminMenuForm({ retrospectiveData }: { retrospectiveData: RetrospectiveData }) {
   const { setTimeLeft, timeLeft } = useAdminStore(
     useShallow((state) => ({
       timeLeft: state.timeLeft,
@@ -52,7 +60,6 @@ export function AdminMenu({ retrospectiveData }: { retrospectiveData: Retrospect
   const updateSettingsMutation = useUpdateSettingsMutation();
 
   const currentPassword = retrospectiveData.password || '';
-  const isCurrentUserAdmin = adminId === currentUser.id;
 
   const form = useForm<AdminMenuData>({
     defaultValues: {
@@ -88,14 +95,17 @@ export function AdminMenu({ retrospectiveData }: { retrospectiveData: Retrospect
       settingsPayload.settings = restData;
     }
 
-    if (
+    const hasChanges =
       settingsPayload.sectionsNumber !== undefined ||
       settingsPayload.secretWord !== undefined ||
-      settingsPayload.settings
-    ) {
-      await updateSettingsMutation.mutateAsync(settingsPayload);
+      settingsPayload.settings !== undefined;
+
+    // Also runs on mount (see the effect below), when there is nothing to save or announce.
+    if (!hasChanges) {
+      return;
     }
 
+    await updateSettingsMutation.mutateAsync(settingsPayload);
     revalidatePageBroadcast(retrospectiveData.id);
   };
 
@@ -107,10 +117,6 @@ export function AdminMenu({ retrospectiveData }: { retrospectiveData: Retrospect
   useEffect(() => {
     onSubmit(formValues);
   }, [formValues]);
-
-  if (!isCurrentUserAdmin || hasRetroEnded) {
-    return null;
-  }
 
   return (
     <div className="fixed bottom-8 rounded-lg border bg-neutral-50 px-3 py-2 shadow-md dark:bg-neutral-900">

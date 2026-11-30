@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { type RealtimeChannel } from '@supabase/supabase-js';
 import { nanoid } from 'nanoid';
 
 import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
+import { createRealtimeChannel } from '@/lib/realtimeChannel';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
 import { Button } from './ui/button';
@@ -11,6 +13,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle } from './ui/sheet';
 
 interface UserMessage {
   id: string | null;
+  userId: string;
   name: string;
   text: string;
 }
@@ -28,16 +31,29 @@ export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps
   const [inputMessage, setInputMessage] = useState('');
 
   useEffect(() => {
-    const channel = supabase.channel(`messages:${retrospectiveId}`);
+    let channel: RealtimeChannel | undefined;
+    let cancelled = false;
 
-    channel
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.CHAT }, ({ payload }) => {
+    // `self`: the sender gets its own messages back, so they show up in its chat too.
+    void createRealtimeChannel(`messages:${retrospectiveId}`, {
+      config: { broadcast: { self: true } }
+    }).then((ch) => {
+      if (cancelled) {
+        void supabase.removeChannel(ch);
+        return;
+      }
+
+      channel = ch;
+      ch.on('broadcast', { event: REALTIME_EVENT_KEYS.CHAT }, ({ payload }) => {
         setMessages((prev) => [...prev, payload]);
-      })
-      .subscribe();
+      }).subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [retrospectiveId]);
 
@@ -50,6 +66,7 @@ export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps
         event: REALTIME_EVENT_KEYS.CHAT,
         payload: {
           id: messageId,
+          userId: currentUser.id,
           name: currentUser.name,
           text: inputMessage
         }
@@ -82,11 +99,11 @@ export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps
             <p
               key={msg.id}
               style={{
-                textAlign: msg.name === currentUser.name ? 'right' : 'left'
+                textAlign: msg.userId === currentUser.id ? 'right' : 'left'
               }}
               className="my-2 rounded-lg border bg-white p-2"
             >
-              {msg.name === currentUser.name ? (
+              {msg.userId === currentUser.id ? (
                 msg.text
               ) : (
                 <span>

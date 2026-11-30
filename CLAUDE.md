@@ -85,6 +85,7 @@ src/
 └── lib/
     ├── retrospectiveApi.ts    # One typed wrapper per RPC function
     ├── cryptoClient.ts        # Encryption/decryption utilities
+    ├── realtimeChannel.ts     # createRealtimeChannel(): safe supabase.channel() for components
     ├── retroUtils.ts          # Timer formatting, markdown export
     └── utils.ts               # cn() helper
 ```
@@ -118,31 +119,36 @@ The app uses Supabase Realtime for:
 1. **Presence tracking**: Who's online, who's the admin/host
 2. **Broadcast events**: Admin changes, timer controls, user kicks, etc.
 
-Data changes are not streamed from the database: after a mutation the client broadcasts `revalidate` and the other clients refetch the retrospective.
+Data changes are not streamed from the database: after a mutation the client broadcasts `revalidate` and the other clients refetch the retrospective. Clients also refetch when they (re)subscribe and when someone joins, to catch up on changes nobody announced to them.
 
 **Key files:**
-- `useRealtimeSubscription.ts` - Sets up channel subscriptions and event listeners
-- `useRealtimeActions.ts` - Helper functions to broadcast events
+- `useRealtimeSubscription.ts` - The only place that creates and listens on the retro channel; handlers read the stores with `getState()` when an event arrives (no stale closures)
+- `useRealtimeActions.ts` - Broadcast helpers; they send only through the channel that hook joined (stored in `usePresenceStore.channel`) and drop messages until then
+- `src/lib/realtimeChannel.ts` - `createRealtimeChannel()`: use it instead of `supabase.channel()` in components (see below)
 - `realtimeEventKeys.ts` - Event name constants
 
 **Realtime flow:**
-1. Each retro has a channel: `retrospective:{retroId}`
-2. Users join via Presence API with their user info
-3. Broadcast events propagate actions (timer, admin changes, etc.)
-4. Admin reassignment happens automatically if admin leaves
+1. Each retro has a channel: `retrospective:{retroId}`, with the user id as presence key. Chat uses `messages:{retroId}` and `notifications:{retroId}`.
+2. Users track `{ id, name, avatarUrl, joinedAt }` with the Presence API.
+3. Broadcast events propagate actions (timer, typing, host changes, the key, etc.).
+4. Host: `admin_id` in the database is the source of truth (`usePresenceStore.adminId` follows the fetched retro). If the host is offline for more than 5 s, the user connected the longest saves themselves with `set_retrospective_admin` and broadcasts `assign-new-admin`; the others refetch.
+5. "Typing..." comes from `writing` broadcasts (renewed every 2 s while typing) and expires after 6 s without one.
+
+**supabase-js pitfalls** (why `createRealtimeChannel` exists): `supabase.channel(topic)` returns any existing channel with that topic and ignores the new options, and a removed channel stays in that list until the server confirms it left. Removing the last channel also disconnects the socket, and `subscribe()` cannot reconnect while it is still disconnecting. Never call `supabase.channel()` just to send.
 
 #### End-to-End Encryption
 All post content is encrypted client-side using TweetNaCl:
 1. **Key generation**: Admin generates symmetric key on retro creation
-2. **Key distribution**: Distributed via Supabase broadcast to joining users
-3. **Encryption/Decryption**: Posts encrypted before DB write, decrypted on read
-4. **Utilities**: `src/lib/cryptoClient.ts` - `encryptMessage()`, `decryptMessage()`, `generateSymmetricKey()`
+2. **Key distribution**: Every participant holding the key broadcasts it when someone else joins, so newcomers and people who reload get it even after the host left
+3. **Encryption/Decryption**: Posts encrypted before DB write, decrypted on read (`tryDecryptMessage()` in render, so a post encrypted with another key is hidden instead of crashing the page)
+4. **Utilities**: `src/lib/cryptoClient.ts` - `encryptMessage()`, `decryptMessage()`, `tryDecryptMessage()`, `generateSymmetricKey()`
 
-The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server except during AI summary generation (passed via headers).
+The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server except during AI summary generation (passed via headers). It lives only in memory: if everyone leaves or reloads, the posts can no longer be decrypted.
 
 #### State Management (Zustand)
-Three main stores:
-- **usePresenceStore**: Online users, admin ID, symmetric key, participant history (only `currentUser` is persisted, in `sessionStorage` key `snapretro-session`)
+Main stores:
+- **usePresenceStore**: Online users, admin ID, symmetric key, participant history, scoped to `retrospectiveId` (`enterRetrospective()` clears them when switching retros). Only `currentUser` is persisted, in `sessionStorage` key `snapretro-session`
+- **useTypingStore**: Who else is typing, per section
 - **useAdminStore**: Timer state, time remaining, admin controls
 - **useRetroSummaryStore**: AI summary display content
 
@@ -182,5 +188,5 @@ import { ROUTES } from '@/constants/routes';
 - **Data access only through RPC**: never query tables from the client; go through `src/lib/retrospectiveApi.ts`.
 - **Env vars**: read with `import.meta.env.VITE_*`; declare new ones in `src/vite-env.d.ts`. Never put secrets in `VITE_*` variables.
 - **Encryption**: All user-generated content (posts) must be encrypted before DB write
-- **Admin Role**: Dynamically assigned - first user becomes admin, reassigns if admin leaves
+- **Admin Role**: The creator hosts; if the host leaves, the longest-connected participant takes over and it is saved in the database
 - **StrictMode is off** (matches the old `reactStrictMode: false`); check the realtime subscriptions before enabling it.
