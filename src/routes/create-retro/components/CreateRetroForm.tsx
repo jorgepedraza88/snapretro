@@ -3,9 +3,9 @@ import { HiArrowRight as ArrowRightIcon } from 'react-icons/hi2';
 import { ImSpinner as SpinnerIcon } from 'react-icons/im';
 import { useNavigate } from 'react-router';
 import { ErrorMessage } from '@hookform/error-message';
-import axios from 'axios';
 import { nanoid } from 'nanoid';
 
+import { useCreateRetroMutation } from '@/hooks/api/mutation/useRetroMutations';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +45,7 @@ export function CreateRetroForm() {
   const setCurrentUser = usePresenceStore((state) => state.setCurrentUser);
   const setAdminId = usePresenceStore((state) => state.setAdminId);
   const setSymmetricKey = usePresenceStore((state) => state.setSymmetricKey);
+  const createRetroMutation = useCreateRetroMutation();
 
   const form = useForm<CreateRetroFormData>({
     defaultValues: defaultFormValues,
@@ -65,17 +66,17 @@ export function CreateRetroForm() {
     try {
       const adminId = `user_${nanoid(10)}`;
 
-      const payload = {
+      const retrospectiveId = await createRetroMutation.mutateAsync({
         name: data.name,
         adminId,
-        timer: data.timer,
-        enableChat: data.enableChat,
-        enablePassword: data.enablePassword,
-        password: data.secretWord,
+        settings: {
+          timer: data.timer,
+          enableChat: data.enableChat,
+          enablePassword: data.enablePassword
+        },
+        secretWord: data.secretWord,
         sectionsNumber: data.sectionsNumber
-      };
-
-      const { data: retrospective } = await axios.post('/api/retro', payload);
+      });
 
       setAdminId(adminId);
 
@@ -88,7 +89,7 @@ export function CreateRetroForm() {
         avatarUrl: ''
       });
 
-      navigate(`${ROUTES.RETRO}/${retrospective.id}`);
+      navigate(`${ROUTES.RETRO}/${retrospectiveId}`);
     } catch (error) {
       console.error(error);
       toast({

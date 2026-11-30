@@ -1,10 +1,53 @@
 # SnapRetro
 
-SnapRetro is a free tool to create and manage retrospective meetings. It is an alternative to Parabol and is built with Next.js, Supabase, and Tailwind CSS.
+SnapRetro is a free tool to create and manage retrospective meetings. It is an alternative to Parabol, built as a React single-page app (Vite) on top of Supabase, with Tailwind CSS.
 
-## How to Install the Project Locally
+## How to Run the Project Locally
 
-The project uses Supabase as the backend and database. To install it locally, follow these steps:
+Requirements: Node.js 22.18 or newer, pnpm, and Docker (the local Supabase stack runs in containers).
+
+1. **Install dependencies**
+
+   ```bash
+   pnpm install
+   ```
+
+   This also downloads the Supabase CLI used by the `db:*` scripts.
+
+2. **Start Supabase**
+
+   ```bash
+   pnpm db:start
+   ```
+
+   The first run pulls the Supabase Docker images. When it finishes it prints the API URL, the anon key and the Studio URL (http://127.0.0.1:54323). The schema and the database API in `supabase/migrations` are applied automatically; `pnpm db:reset` rebuilds the database from them at any time.
+
+3. **Configure the environment**
+
+   Copy `.env.development_copy` to `.env` and fill it in:
+
+   ```bash
+   VITE_SUPABASE_URL=http://127.0.0.1:54321
+   VITE_SUPABASE_ANON_KEY=<anon key printed by pnpm db:start>
+   GOOGLE_GENERATIVE_AI_API_KEY=<only needed for AI summaries>
+   ```
+
+4. **Start the app**
+
+   ```bash
+   pnpm dev
+   ```
+
+   Open http://localhost:3000.
+
+### Tests
+
+- `pnpm test:db` - database API tests. They run the migrations in an in-memory Postgres (PGlite), so they need no Docker.
+- `npx playwright test` - end-to-end tests against the app running on http://localhost:3000.
+
+## Alternative: Self-hosted Supabase (docker-compose)
+
+The repository also keeps `docker-compose.yml` and `.env-copy-supabase` to run a self-hosted Supabase instead of the CLI stack. Follow the steps below, then apply the migrations with `pnpm supabase db push --db-url <postgres connection string>` and point `VITE_SUPABASE_URL` to http://localhost:8000.
 
 1. **Choose a Folder for Supabase**
 
@@ -67,37 +110,6 @@ The project uses Supabase as the backend and database. To install it locally, fo
      - **Password:** password
 
    From the dashboard, you can manage your database and other Supabase functionalities. For more details, visit the [Supabase Documentation](https://supabase.com/docs).
-
-## Cloning SnapRetro and Setting Up the Next.js Project
-
-1. **Clone this Repository**
-
-   Clone the SnapRetro repository to your local machine.
-
-   **Important:**
-   When installing dependencies, you need to add the following due some issues with shadcn and React 19
-
-   ```bash
-    pnpm install
-   ```
-
-2. **Run Prisma Migration**
-
-To copy the schema to the Supabase database, run:
-
-```bash
-pnpm run migrate:development --name init
-```
-
-Wait until the schema is created in the database.
-
-3. **Start the Project**
-
-   Finally, start the project with:
-
-   ```bash
-   pnpm run dev
-   ```
 
 ## Project Status
 

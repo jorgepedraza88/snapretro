@@ -1,49 +1,64 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 
-import { RetrospectiveData } from '@/types/Retro';
+import { RetrospectiveData, RetrospectiveRecord } from '@/types/Retro';
+import { getRetrospective } from '@/lib/retrospectiveApi';
 
-// Helper to map API data (snake_case) to RetrospectiveData (camelCase)
-// TODO: Eliminar cuando refactorizemos todo
-const mapToRetrospectiveData = (apiData: any): RetrospectiveData => {
-  const settings = apiData.settings || {};
+export const retrospectiveQueryKey = (id: string) => ['retrospective', id] as const;
+
+export class RetrospectiveNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Retrospective ${id} not found`);
+    this.name = 'RetrospectiveNotFoundError';
+  }
+}
+
+// Maps the database record (snake_case) to the shape the UI components use (camelCase).
+function mapToRetrospectiveData(record: RetrospectiveRecord): RetrospectiveData {
+  const { settings } = record;
 
   return {
-    id: apiData.id,
-    adminId: apiData.admin_id,
+    id: record.id,
+    adminId: record.admin_id,
     adminName: settings.adminName || '',
-    date: apiData.created_at ? new Date(apiData.created_at) : new Date(),
-    enablePassword: settings.enablePassword || false,
-    allowMessages: settings.allowMessages || false,
-    allowVotes: settings.allowVotes || false,
-    password: apiData.secret_word || null,
+    date: new Date(record.created_at),
+    enablePassword: settings.enablePassword ?? false,
+    // The database treats a missing flag as enabled; keep the UI consistent with it.
+    allowMessages: settings.allowMessages ?? true,
+    allowVotes: settings.allowVotes ?? true,
+    password: record.secret_word || null,
     timer: settings.timer || 300,
-    enableChat: settings.enableChat || false,
-    status: apiData.status,
-    sections: (apiData.sections || []).map((s: any) => ({
-      id: s.id,
-      title: s.name,
-      retrospectiveId: s.retrospective_id,
-      posts: (s.posts || []).map((p: any) => ({
-        id: p.id,
-        userId: p.user_id,
-        content: p.content,
-        votes: p.votes || []
+    enableChat: settings.enableChat ?? false,
+    status: record.status,
+    sections: record.sections.map((section) => ({
+      id: section.id,
+      title: section.name,
+      retrospectiveId: section.retrospective_id,
+      posts: section.posts.map((post) => ({
+        id: post.id,
+        userId: post.user_id,
+        content: post.content,
+        votes: post.votes
       }))
     }))
   };
-};
-
-const fetchRetrospective = async (id: string): Promise<RetrospectiveData> => {
-  const response = await axios.get(`/api/retro/${id}`);
-  return mapToRetrospectiveData(response.data);
-};
+}
 
 export function useRetrospectiveQuery(id: string) {
   return useQuery({
-    queryKey: ['retrospective', id],
-    queryFn: () => fetchRetrospective(id),
+    queryKey: retrospectiveQueryKey(id),
+    queryFn: async () => {
+      const record = await getRetrospective(id);
+
+      if (!record) {
+        throw new RetrospectiveNotFoundError(id);
+      }
+
+      return mapToRetrospectiveData(record);
+    },
     staleTime: Infinity,
+    // A missing retrospective will not appear by retrying.
+    retry: (failureCount, error) =>
+      !(error instanceof RetrospectiveNotFoundError) && failureCount < 1,
     enabled: !!id
   });
 }

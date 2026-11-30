@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { useShallow } from 'zustand/shallow';
 
 import { type RetrospectiveData } from '@/types/Retro';
+import { retrospectiveQueryKey } from '@/hooks/api/query/useRetrospectiveQuery';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
+import { setRetrospectiveAdmin } from '@/lib/retrospectiveApi';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore, UserPresence } from '@/stores/usePresenceStore';
 import { useRetroSummaryStore } from '@/stores/useRetroSummaryStore';
@@ -125,17 +126,17 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
       .on('broadcast', { event: REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN }, async ({ payload }) => {
         const { newAdminId } = payload;
         await handleAdminChange(newAdminId);
-        await axios.patch(`/api/retro/${retrospectiveData.id}`, { adminId: newAdminId });
+        await setRetrospectiveAdmin(retrospectiveData.id, newAdminId);
 
         displayNewAdminToast(channel, newAdminId);
       })
       .on('broadcast', { event: REALTIME_EVENT_KEYS.REVALIDATE }, () => {
-        queryClient.invalidateQueries({ queryKey: ['retrospective', retrospectiveData.id] });
+        queryClient.invalidateQueries({ queryKey: retrospectiveQueryKey(retrospectiveData.id) });
       })
       .on('broadcast', { event: REALTIME_EVENT_KEYS.END_RETRO }, ({ payload }) => {
         if (currentUser.id !== adminId) {
           setDisplayedContent(payload.finalSummary);
-          queryClient.invalidateQueries({ queryKey: ['retrospective', retrospectiveData.id] });
+          queryClient.invalidateQueries({ queryKey: retrospectiveQueryKey(retrospectiveData.id) });
         }
       })
       .on('broadcast', { event: REALTIME_EVENT_KEYS.DISCONNECT_USER }, async ({ payload }) => {

@@ -121,8 +121,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
         retrospectiveId,
         sectionId: section.id,
         userId: newPost.userId,
-        content: newPost.content,
-        votes: newPost.votes
+        content: newPost.content
       });
 
       revalidatePageBroadcast(retrospectiveId);
@@ -147,7 +146,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
     await updateSectionTitleMutation.mutateAsync({
       retrospectiveId,
       sectionId: section.id,
-      title: newSectionTitle
+      name: newSectionTitle
     });
 
     revalidatePageBroadcast(retrospectiveId);

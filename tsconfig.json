@@ -18,6 +18,6 @@
     }
   },
   "include": ["src", "tests", "*.ts"],
-  // The temporary Next.js API (phase 1) is type-checked through tsconfig.next.json.
-  "exclude": ["node_modules", "src/app/api", "src/lib/prisma.ts"]
+  // The temporary Next.js AI endpoint (until phase 3) is type-checked through tsconfig.next.json.
+  "exclude": ["node_modules", "src/app/api"]
 }

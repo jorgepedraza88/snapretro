@@ -1,7 +1,8 @@
 import type { NextConfig } from 'next';
 
-// TEMPORARY (phase 1): Next.js only serves the REST API in src/app/api (`pnpm dev:api`).
-// The UI is the Vite SPA. Remove Next.js entirely in phase 2.
+// TEMPORARY (until phase 3): Next.js only serves the AI summary endpoint in src/app/api
+// (`pnpm dev:api`). The UI is the Vite SPA and data goes straight to Supabase.
+// Remove Next.js entirely when the summary moves to a Supabase Edge Function.
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   typescript: {

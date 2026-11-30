@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
+import { type UpdateRetrospectiveSettingsParams } from '@/lib/retrospectiveApi';
 import { formatTimer } from '@/lib/retroUtils';
 import { cn } from '@/lib/utils';
 import { useAdminStore } from '@/stores/useAdminStore';
@@ -67,19 +68,17 @@ export function AdminMenu({ retrospectiveData }: { retrospectiveData: Retrospect
 
     const { columns, password: newPassword, ...restData } = data;
 
-    const settingsPayload: {
-      retrospectiveId: string;
-      settings?: { allowVotes?: boolean; allowMessages?: boolean };
-      password?: string;
-      sectionsNumber?: number;
-    } = { retrospectiveId: retrospectiveData.id };
+    const settingsPayload: UpdateRetrospectiveSettingsParams = {
+      retrospectiveId: retrospectiveData.id
+    };
 
     if (columns !== retrospectiveData.sections.length) {
       settingsPayload.sectionsNumber = columns;
     }
 
     if (newPassword !== currentPassword) {
-      settingsPayload.password = newPassword;
+      // The database also turns the join prompt on (non-empty) or off (empty).
+      settingsPayload.secretWord = newPassword;
     }
 
     if (
@@ -91,7 +90,7 @@ export function AdminMenu({ retrospectiveData }: { retrospectiveData: Retrospect
 
     if (
       settingsPayload.sectionsNumber !== undefined ||
-      settingsPayload.password !== undefined ||
+      settingsPayload.secretWord !== undefined ||
       settingsPayload.settings
     ) {
       await updateSettingsMutation.mutateAsync(settingsPayload);

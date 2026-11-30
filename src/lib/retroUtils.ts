@@ -3,25 +3,7 @@ import { Duration } from 'luxon';
 import { RetrospectiveData } from '@/types/Retro';
 import { decryptMessage } from './cryptoClient';
 
-export function generateDefaultSections(numberOfSections: number) {
-  function generateDefaultSection(title: string, index: number) {
-    const defaultNames = ['What went well?', 'What could be improved?', 'Action items'];
-
-    return {
-      name: defaultNames[index] || title,
-      sort_order: index, // Set the order explicitly
-      posts: {
-        create: []
-      }
-    };
-  }
-
-  const defaultSections = Array.from({ length: numberOfSections }, (_, index) =>
-    generateDefaultSection(`Untitled Section`, index)
-  );
-
-  return defaultSections;
-}
+// Default column names are assigned by the database (private.default_section_name).
 
 export function generateMarkdownFromJSON(
   json: RetrospectiveData,
