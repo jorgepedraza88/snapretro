@@ -1,0 +1,16 @@
+{
+  // TEMPORARY (phase 1): only used by the Next.js server that still hosts the REST API.
+  // Delete together with next.config.ts and src/app/api in phase 2.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "plugins": [{ "name": "next" }]
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/app/api",
+    "src/lib/prisma.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

@@ -1,9 +1,7 @@
-'use client';
-
 import { useEffect, useState } from 'react';
 import { nanoid } from 'nanoid';
-import { useParams } from 'next/navigation';
 
+import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
@@ -23,7 +21,7 @@ interface AppSidebarProps {
 }
 
 export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps) {
-  const { id: retrospectiveId } = useParams<{ id: string }>();
+  const retrospectiveId = useRetrospectiveId();
   const currentUser = usePresenceStore((state) => state.currentUser);
 
   const [messages, setMessages] = useState<UserMessage[]>([]);

@@ -1,16 +1,14 @@
-'use client';
-
 import { useState } from 'react';
 import { HiArrowRight as GoRetroIcon, HiOutlineUserPlus as JoinIcon } from 'react-icons/hi2';
 import { ImSpinner as SpinnerIcon } from 'react-icons/im';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router';
 
 // Components
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
 export function JoinRetroButton() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [retroId, setRetroId] = useState('');
   const [isAddingId, setIsAddingId] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -19,7 +17,7 @@ export function JoinRetroButton() {
     setIsLoading(true);
     e.preventDefault();
     // TODO: Check if valid ID and then redirect
-    router.push(`/retro/${retroId}`);
+    navigate(`/retro/${retroId}`);
   };
 
   const onBlur = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -1,5 +1,3 @@
-'use client';
-
 import { ImSpinner as SpinnerIcon } from 'react-icons/im';
 import { useShallow } from 'zustand/shallow';
 

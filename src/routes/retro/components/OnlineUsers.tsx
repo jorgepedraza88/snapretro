@@ -1,5 +1,3 @@
-'use client';
-
 import { FaCrown as CrownIcon } from 'react-icons/fa';
 import { useShallow } from 'zustand/shallow';
 

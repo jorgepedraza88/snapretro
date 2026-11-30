@@ -1,9 +1,7 @@
-'use client';
-
 import { useEffect, useState } from 'react';
 import { HiChatBubbleLeftRight } from 'react-icons/hi2';
-import { useParams } from 'next/navigation';
 
+import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
@@ -19,7 +17,7 @@ function ChatNotificationDot() {
 }
 
 export function ChatButton() {
-  const { id: retrospectiveId } = useParams<{ id: string }>();
+  const retrospectiveId = useRetrospectiveId();
   const currentUser = usePresenceStore((state) => state.currentUser);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);

@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { NextResponse } from 'next/server';
 
 import { RetrospectiveData } from '@/types/Retro';
-import { decryptMessage } from '@/app/cryptoClient';
+import { decryptMessage } from '@/lib/cryptoClient';
 
 const geminiCache = new Map<string, string>();
 

@@ -1,5 +1,3 @@
-'use client';
-
 import { startTransition, useEffect, useOptimistic, useRef, useState } from 'react';
 import {
   HiPencil as EditIcon,
@@ -19,7 +17,7 @@ import {
 import { useUpdateSectionTitleMutation } from '@/hooks/api/mutation/useSectionMutations';
 import { useAddVoteMutation, useRemoveVoteMutation } from '@/hooks/api/mutation/useVoteMutations';
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
-import { decryptMessage, encryptMessage } from '@/app/cryptoClient';
+import { decryptMessage, encryptMessage } from '@/lib/cryptoClient';
 import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';

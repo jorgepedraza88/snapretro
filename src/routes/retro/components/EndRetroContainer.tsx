@@ -1,5 +1,3 @@
-'use client';
-
 import { HiDocumentDuplicate as DuplicateIcon } from 'react-icons/hi2';
 import ReactMarkdown from 'react-markdown';
 

@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect } from 'react';
 import {
   HiArrowPathRoundedSquare as ArrowIcon,
@@ -7,17 +5,17 @@ import {
   HiMiniPlay as PlayIcon,
   HiClock as TimerIcon
 } from 'react-icons/hi2';
-import { useParams } from 'next/navigation';
 import { useShallow } from 'zustand/shallow';
 
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
+import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import { cn } from '@/lib/utils';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { Button } from './ui/button';
 
 export function Timer({ defaultTime }: { defaultTime: number }) {
-  const { id: retrospectiveId } = useParams<{ id: string }>();
+  const retrospectiveId = useRetrospectiveId();
   const { currentUser, adminId } = usePresenceStore(
     useShallow((state) => ({
       adminId: state.adminId,

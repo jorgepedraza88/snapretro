@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { generateDefaultSections } from '@/app/utils';
 import { prisma } from '@/lib/prisma';
+import { generateDefaultSections } from '@/lib/retroUtils';
 
 interface CreateRetroRequestBody {
   name: string;

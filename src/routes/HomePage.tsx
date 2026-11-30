@@ -1,19 +1,14 @@
-'use client';
-
 import { FaGithub } from 'react-icons/fa';
 import { HiOutlineUserGroup as CreateRetroIcon } from 'react-icons/hi2';
-import Image from 'next/image';
-import Link from 'next/link';
+import { Link } from 'react-router';
 
 import { JoinRetroButton } from '@/components/JoinRetroButton';
 import { LogoSection } from '@/components/LogoSection';
 import { SwitchColorMode } from '@/components/SwitchColorMode';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
-import scrumSvg from '../../public/scrum.svg';
-import teamSvg from '../../public/team-up.svg';
 
-export default function Home() {
+export function HomePage() {
   return (
     <div className="relative flex h-screen flex-col justify-center overflow-hidden bg-gray-50 p-8 font-[family-name:var(--font-geist-sans)] dark:bg-neutral-800 lg:p-4">
       <a
@@ -29,14 +24,14 @@ export default function Home() {
         <SwitchColorMode />
       </div>
       <main className="flex flex-col items-center justify-center">
-        <Image
+        <img
           className="absolute -right-14 top-20 w-[200px] rotate-6 opacity-90 lg:-right-32 lg:top-10 lg:w-[400px]"
-          src={scrumSvg}
+          src="/scrum.svg"
           alt="create retrospetives meeting for free"
         />
-        <Image
+        <img
           className="absolute -left-6 bottom-16 hidden w-[300px] -rotate-6 opacity-90 lg:block"
-          src={teamSvg}
+          src="/team-up.svg"
           alt="team up to create retrospetives meeting for free"
         />
         <h1 className="z-10 text-center text-3xl leading-tight tracking-tight dark:text-neutral-100 lg:text-left lg:text-8xl">
@@ -50,7 +45,7 @@ export default function Home() {
         </h3>
         <div className="mt-8 max-w-96 items-center justify-center gap-4 lg:flex">
           <Button size="lg" className="mb-2 w-full lg:mb-0 lg:w-auto" asChild>
-            <Link href={ROUTES.CREATE_RETRO}>
+            <Link to={ROUTES.CREATE_RETRO}>
               <CreateRetroIcon size={24} />
               Start a new retrospective
             </Link>

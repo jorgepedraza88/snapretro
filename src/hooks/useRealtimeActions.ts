@@ -1,5 +1,3 @@
-'use client';
-
 import { useCallback } from 'react';
 
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';

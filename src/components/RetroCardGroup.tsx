@@ -1,5 +1,3 @@
-'use client';
-
 import { RetrospectiveData } from '@/types/Retro';
 import { cn } from '@/lib/utils';
 import { RetroCard } from './RetroCard';

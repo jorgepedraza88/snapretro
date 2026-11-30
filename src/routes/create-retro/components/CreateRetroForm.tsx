@@ -1,12 +1,10 @@
-'use client';
-
 import { Controller, useForm } from 'react-hook-form';
 import { HiArrowRight as ArrowRightIcon } from 'react-icons/hi2';
 import { ImSpinner as SpinnerIcon } from 'react-icons/im';
+import { useNavigate } from 'react-router';
 import { ErrorMessage } from '@hookform/error-message';
 import axios from 'axios';
 import { nanoid } from 'nanoid';
-import { useRouter } from 'next/navigation';
 
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/button';
@@ -14,9 +12,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
-import { generateSymmetricKey } from '@/app/cryptoClient';
-import { formatTimer } from '@/app/utils';
 import { ROUTES } from '@/constants/routes';
+import { generateSymmetricKey } from '@/lib/cryptoClient';
+import { formatTimer } from '@/lib/retroUtils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 
 interface CreateRetroFormData {
@@ -42,7 +40,7 @@ const defaultFormValues: CreateRetroFormData = {
 };
 
 export function CreateRetroForm() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const setCurrentUser = usePresenceStore((state) => state.setCurrentUser);
   const setAdminId = usePresenceStore((state) => state.setAdminId);
@@ -90,7 +88,7 @@ export function CreateRetroForm() {
         avatarUrl: ''
       });
 
-      router.push(`${ROUTES.RETRO}/${retrospective.id}`);
+      navigate(`${ROUTES.RETRO}/${retrospective.id}`);
     } catch (error) {
       console.error(error);
       toast({

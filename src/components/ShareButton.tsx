@@ -1,15 +1,13 @@
-'use client';
-
 import { useState } from 'react';
 import { HiShare as ShareIcon } from 'react-icons/hi2';
-import { usePathname } from 'next/navigation';
+import { useLocation } from 'react-router';
 
 import { useToast } from '@/hooks/useToast';
 import { Button } from './ui/button';
 
 export function ShareButton() {
   const { toast } = useToast();
-  const pathname = usePathname();
+  const { pathname } = useLocation();
   const [isSharing, setIsSharing] = useState(false);
 
   const handleShare = async () => {

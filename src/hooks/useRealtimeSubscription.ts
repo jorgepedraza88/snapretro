@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect } from 'react';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';

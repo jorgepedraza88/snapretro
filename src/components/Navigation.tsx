@@ -1,9 +1,7 @@
-'use client';
-
 import { FaGithub } from 'react-icons/fa';
 import { PiCoffee as CoffeeIcon } from 'react-icons/pi';
 
-import { OnlineUsers } from '@/app/retro/[id]/components/OnlineUsers';
+import { OnlineUsers } from '@/routes/retro/components/OnlineUsers';
 import { ChatButton } from './ChatButton';
 import { LogoSection } from './LogoSection';
 import { ShareButton } from './ShareButton';

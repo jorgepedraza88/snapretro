@@ -1,5 +1,3 @@
-'use client';
-
 import { useLayoutEffect, useState } from 'react';
 import { HiMiniMoon as DarkIcon, HiMiniSun as LightIcon } from 'react-icons/hi2';
 

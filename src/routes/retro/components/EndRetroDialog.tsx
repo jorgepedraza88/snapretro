@@ -1,5 +1,3 @@
-'use client';
-
 import { BsStars as AiIcon } from 'react-icons/bs';
 import { PiFlagCheckeredFill as FinishRetroIcon } from 'react-icons/pi';
 import { useShallow } from 'zustand/shallow';
@@ -60,7 +58,7 @@ export function EndRetroDialog() {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="my-4">
-          <p className='dark:text-neutral-100'>
+          <p className="dark:text-neutral-100">
             Are you sure you want to <strong>end this retro?</strong>
           </p>
           <p className="text-xs text-red-500">This action is not reversible</p>

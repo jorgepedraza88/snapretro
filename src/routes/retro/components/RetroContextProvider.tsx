@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useCallback, useContext, useMemo } from 'react';
 import { useShallow } from 'zustand/shallow';
 
@@ -9,7 +7,7 @@ import { useRealtimeActions } from '@/hooks/useRealtimeActions';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useSummarize } from '@/hooks/useSummarize';
 import { useToast } from '@/hooks/useToast';
-import { generateMarkdownFromJSON } from '@/app/utils';
+import { generateMarkdownFromJSON } from '@/lib/retroUtils';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { useRetroSummaryStore } from '@/stores/useRetroSummaryStore';
