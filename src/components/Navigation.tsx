@@ -9,7 +9,12 @@ import { SwitchColorMode } from './SwitchColorMode';
 import { Button } from './ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 
-export function Navigation() {
+interface NavigationProps {
+  /** The retrospective's "Enable chat" setting. */
+  showChat: boolean;
+}
+
+export function Navigation({ showChat }: NavigationProps) {
   return (
     <div>
       <div className="flex items-center justify-between border-b bg-neutral-50 px-4 py-1.5 dark:border-neutral-900 dark:bg-neutral-900">
@@ -17,7 +22,7 @@ export function Navigation() {
         <div className="flex items-center gap-2">
           <ShareButton />
           <OnlineUsers />
-          <ChatButton />
+          {showChat && <ChatButton />}
           <SwitchColorMode />
 
           <div className="mx-2 h-4 w-px bg-violet-500" />
