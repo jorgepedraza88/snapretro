@@ -160,11 +160,11 @@ Three main stores:
 
 **First-time setup:**
 1. `pnpm install` (also downloads the Supabase CLI binary)
-2. `pnpm db:start` - applies `supabase/migrations` and prints the API URL and anon key
-3. Copy `.env.development_copy` to `.env`:
+2. `pnpm db:start` - applies `supabase/migrations` and prints the Project URL and the Publishable key
+3. Copy `.env.development_copy` to `.env` (it already has the local stack's defaults):
    ```
    VITE_SUPABASE_URL=http://127.0.0.1:54321
-   VITE_SUPABASE_ANON_KEY=<anon key>
+   VITE_SUPABASE_ANON_KEY=<Publishable key (sb_publishable_...) or legacy anon key>
    GOOGLE_GENERATIVE_AI_API_KEY=<your_key>
    ```
    `VITE_*` variables are inlined at build time: they must be set when running `pnpm build`.

@@ -20,17 +20,19 @@ Requirements: Node.js 22.18 or newer, pnpm, and Docker (the local Supabase stack
    pnpm db:start
    ```
 
-   The first run pulls the Supabase Docker images. When it finishes it prints the API URL, the anon key and the Studio URL (http://127.0.0.1:54323). The schema and the database API in `supabase/migrations` are applied automatically; `pnpm db:reset` rebuilds the database from them at any time.
+   The first run pulls the Supabase Docker images (a few GB). When it finishes it prints the Project URL, the Publishable key and the Studio URL (http://127.0.0.1:54323). The schema and the database API in `supabase/migrations` are applied automatically; `pnpm db:reset` rebuilds the database from them at any time.
 
 3. **Configure the environment**
 
-   Copy `.env.development_copy` to `.env` and fill it in:
+   Copy `.env.development_copy` to `.env`. It already has the local stack's default values:
 
    ```bash
    VITE_SUPABASE_URL=http://127.0.0.1:54321
-   VITE_SUPABASE_ANON_KEY=<anon key printed by pnpm db:start>
+   VITE_SUPABASE_ANON_KEY=<Publishable key printed by pnpm db:start>
    GOOGLE_GENERATIVE_AI_API_KEY=<only needed for AI summaries>
    ```
+
+   `VITE_SUPABASE_ANON_KEY` accepts a Publishable key (`sb_publishable_...`) or a legacy anon key.
 
 4. **Start the app**
 
