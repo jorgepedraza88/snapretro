@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { type RetrospectiveData } from '@/types/Retro';
 import { retrospectiveQueryKey } from '@/hooks/api/query/useRetrospectiveQuery';
@@ -12,7 +13,6 @@ import { usePresenceStore, UserPresence } from '@/stores/usePresenceStore';
 import { useRetroSummaryStore } from '@/stores/useRetroSummaryStore';
 import { useTypingStore } from '@/stores/useTypingStore';
 import { supabase } from '@/supabaseClient';
-import { useToast } from './useToast';
 
 /** How long the host may be offline (e.g. reloading the page) before someone else takes over. */
 const HOST_GRACE_PERIOD_MS = 5000;
@@ -46,7 +46,6 @@ function pickNextHost(users: UserPresence[]): UserPresence | undefined {
  * arrives, so they always act on the current host, key and user.
  */
 export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) => {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const retrospectiveId = retrospectiveData.id;
   const currentUserId = usePresenceStore((state) => state.currentUser.id);
@@ -138,7 +137,7 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
         try {
           await setRetrospectiveAdmin(retrospectiveId, nextHost.id);
           broadcast(REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN, { newAdminId: nextHost.id });
-          toast({ title: 'You are now the host' });
+          toast('You are now the host');
         } catch (error) {
           console.error('Could not take over as host:', error);
         }
@@ -186,7 +185,7 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
 
           // Before the first sync, these are the people who were already here.
           if (hasSynced) {
-            toast({ title: `${newPresences[0]?.name} joined` });
+            toast(`${newPresences[0]?.name} joined`);
             // Their changes from before they (re)joined were not announced.
             void refetchRetrospective();
           }
@@ -198,12 +197,12 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
           }
 
           stopTypingEverywhere(key);
-          toast({ title: `${leftPresences[0]?.name} left` });
+          toast(`${leftPresences[0]?.name} left`);
         })
         .on('broadcast', { event: REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN }, ({ payload }) => {
           const newHost = getOnlineUsers(ch).find((user) => user.id === payload.newAdminId);
           void refetchRetrospective();
-          toast({ title: `${newHost?.name ?? 'Someone else'} is now the host` });
+          toast(`${newHost?.name ?? 'Someone else'} is now the host`);
         })
         .on('broadcast', { event: REALTIME_EVENT_KEYS.REVALIDATE }, () => {
           void refetchRetrospective();
@@ -229,10 +228,7 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
 
           updateOnlineUsers(onlineUsers.filter((user) => user.id !== userId));
           const user = onlineUsers.find((onlineUser) => onlineUser.id === userId);
-          toast({
-            title: `${user?.name} has been kicked from the session`,
-            variant: 'destructive'
-          });
+          toast.error(`${user?.name} has been kicked from the session`);
         })
         .on('broadcast', { event: REALTIME_EVENT_KEYS.TIMER }, ({ payload }) => {
           useAdminStore.getState().setTimerState(payload.timerState);
@@ -290,5 +286,5 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
         supabase.removeChannel(channel).catch((err) => console.error('Cleanup error:', err));
       }
     };
-  }, [retrospectiveId, currentUserId, queryClient, toast]);
+  }, [retrospectiveId, currentUserId, queryClient]);
 };

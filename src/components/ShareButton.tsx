@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { HiShare as ShareIcon } from 'react-icons/hi2';
 import { useLocation } from 'react-router';
+import { Share2Icon } from 'lucide-react';
+import { toast } from 'sonner';
 
-import { useToast } from '@/hooks/useToast';
 import { Button } from './ui/button';
 
 export function ShareButton() {
-  const { toast } = useToast();
   const { pathname } = useLocation();
   const [isSharing, setIsSharing] = useState(false);
 
@@ -24,50 +23,30 @@ export function ShareButton() {
           text: 'Join my retrospective meeting on SnapRetro!',
           url: currentUrl
         });
-        toast({
-          title: 'Shared successfully!'
-        });
+        toast.success('Shared successfully!');
       } else {
         // Fallback to clipboard
         await navigator.clipboard.writeText(currentUrl);
-        toast({
-          title: 'URL copied to clipboard!'
-        });
+        toast.success('URL copied to clipboard!');
       }
     } catch (error) {
       console.error('Error sharing:', error);
-      // Fallback to clipboard if share failsoo
+      // Fallback to clipboard if sharing fails
       try {
         await navigator.clipboard.writeText(currentUrl);
-        toast({
-          title: 'URL copied to clipboard!'
-        });
+        toast.success('URL copied to clipboard!');
       } catch (clipboardError) {
         console.error('Error copying to clipboard:', clipboardError);
-        toast({
-          title: 'Unable to share. Please copy the URL manually.'
-        });
+        toast.error('Unable to share. Please copy the URL manually.');
       }
     } finally {
       setIsSharing(false);
     }
   };
 
-  const isShareSupported = typeof navigator !== 'undefined' && navigator.share;
-
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      className="mr-4 text-sm"
-      onClick={handleShare}
-      disabled={isSharing}
-    >
-      {isShareSupported ? (
-        <ShareIcon size={16} className="shrink-0" />
-      ) : (
-        <ShareIcon size={16} className="shrink-0" />
-      )}
+    <Button variant="secondary" size="sm" onClick={handleShare} disabled={isSharing}>
+      <Share2Icon data-icon="inline-start" />
       Share
     </Button>
   );

@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type RealtimeChannel } from '@supabase/supabase-js';
+import { MessagesSquareIcon, SendHorizontalIcon } from 'lucide-react';
 import { nanoid } from 'nanoid';
 
 import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
 import { createRealtimeChannel } from '@/lib/realtimeChannel';
+import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Sheet, SheetClose, SheetContent, SheetTitle } from './ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 
 interface UserMessage {
   id: string | null;
@@ -29,6 +31,12 @@ export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps
 
   const [messages, setMessages] = useState<UserMessage[]>([]);
   const [inputMessage, setInputMessage] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Keep the latest message in view.
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length, isSidebarOpen]);
 
   useEffect(() => {
     let channel: RealtimeChannel | undefined;
@@ -89,49 +97,69 @@ export function ChatSidebar({ isSidebarOpen, setIsSidebarOpen }: AppSidebarProps
 
   return (
     <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
-      <SheetContent
-        className="flex flex-col justify-between bg-neutral-100 dark:bg-neutral-800"
-        side="right"
-      >
-        <SheetTitle className="sr-only">Chat panel</SheetTitle>
-        <div className="p-2 text-sm">
-          {messages.map((msg) => (
-            <p
-              key={msg.id}
-              style={{
-                textAlign: msg.userId === currentUser.id ? 'right' : 'left'
-              }}
-              className="my-2 rounded-lg border bg-white p-2"
-            >
-              {msg.userId === currentUser.id ? (
-                msg.text
-              ) : (
-                <span>
-                  <strong>{msg.name}: </strong>
-                  {msg.text}
-                </span>
-              )}
-            </p>
-          ))}
+      <SheetContent side="right" className="gap-0 sm:max-w-sm">
+        <SheetHeader className="border-b pr-12">
+          <SheetTitle>Chat</SheetTitle>
+          <SheetDescription>
+            Messages are not saved: only people here now will see them.
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4">
+          {messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+              <MessagesSquareIcon className="size-6" />
+              <p className="text-sm">No messages yet</p>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {messages.map((msg) => {
+                const isOwn = msg.userId === currentUser.id;
+
+                return (
+                  <li
+                    key={msg.id}
+                    className={cn(
+                      'flex max-w-[85%] flex-col gap-1',
+                      isOwn ? 'items-end self-end' : 'items-start'
+                    )}
+                  >
+                    {!isOwn && (
+                      <span className="px-1 text-xs font-medium text-muted-foreground">
+                        {msg.name}
+                      </span>
+                    )}
+                    <p
+                      className={cn(
+                        'rounded-2xl px-3 py-2 text-sm wrap-break-word whitespace-pre-wrap',
+                        isOwn
+                          ? 'rounded-br-md bg-primary text-primary-foreground'
+                          : 'rounded-bl-md bg-muted text-foreground'
+                      )}
+                    >
+                      {msg.text}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div ref={messagesEndRef} />
         </div>
-        <div>
-          <form onSubmit={handleSubmit} className="flex gap-2">
-            <Input
-              placeholder="Type a message"
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              autoFocus
-            />
-            <Button variant="secondary" type="submit">
-              Send
-            </Button>
-          </form>
-          <SheetClose asChild>
-            <Button variant="secondary" className="mt-4 w-full">
-              Close Chat
-            </Button>
-          </SheetClose>
-        </div>
+
+        <form onSubmit={handleSubmit} className="flex gap-2 border-t p-4">
+          <Input
+            placeholder="Type a message"
+            aria-label="Message"
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            autoFocus
+          />
+          <Button type="submit" size="icon" disabled={!inputMessage.trim()}>
+            <SendHorizontalIcon />
+            <span className="sr-only">Send</span>
+          </Button>
+        </form>
       </SheetContent>
     </Sheet>
   );

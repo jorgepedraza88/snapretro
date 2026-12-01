@@ -1,5 +1,4 @@
-import { BsStars as AiIcon } from 'react-icons/bs';
-import { PiFlagCheckeredFill as FinishRetroIcon } from 'react-icons/pi';
+import { FlagIcon, SparklesIcon } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 
 import {
@@ -10,14 +9,15 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
+  AlertDialogMedia,
   AlertDialogTitle,
   AlertDialogTrigger
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore } from '@/stores/usePresenceStore';
+import { DockButton } from './DockButton';
 import { useRetroContext } from './RetroContextProvider';
 
 export function EndRetroDialog() {
@@ -40,43 +40,41 @@ export function EndRetroDialog() {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <div className="flex flex-col items-center">
-          <Button variant="ghost" size="sm">
-            <FinishRetroIcon size={20} />
-          </Button>
-
-          <Label className="text-xs">End</Label>
-        </div>
+        <DockButton
+          icon={<FlagIcon />}
+          label="End"
+          className="hover:bg-destructive/10 hover:text-destructive aria-expanded:bg-destructive/10 aria-expanded:text-destructive dark:hover:bg-destructive/10"
+        />
       </AlertDialogTrigger>
-      <AlertDialogContent className="transition-none dark:bg-neutral-800">
+      <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-lg font-semibold dark:text-neutral-100">
-            End this retrospective meeting
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-sm">
-            You will end this retro for all participants.
+          <AlertDialogMedia className="bg-destructive/10 text-destructive">
+            <FlagIcon />
+          </AlertDialogMedia>
+          <AlertDialogTitle>End this retrospective meeting</AlertDialogTitle>
+          <AlertDialogDescription>
+            You will end this retro for all participants. This action is not reversible.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="my-4">
-          <p className="dark:text-neutral-100">
-            Are you sure you want to <strong>end this retro?</strong>
-          </p>
-          <p className="text-xs text-red-500">This action is not reversible</p>
-        </div>
-        <AlertDialogFooter className="w-full sm:justify-between">
-          <Label className="flex items-center gap-1">
-            <Switch checked={useSummaryAI} onCheckedChange={setUseSummaryAI} />
-            <span className="mr-2">Generate Summary with AI</span>
-            <AiIcon size={16} className="text-violet-700" />
-          </Label>
-          <div className="flex gap-2">
-            <AlertDialogCancel asChild>
-              <Button variant="secondary">Cancel</Button>
-            </AlertDialogCancel>
-            <AlertDialogAction asChild onClick={handleEndRetro}>
-              <Button>End Retro</Button>
-            </AlertDialogAction>
+
+        <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/50 p-4">
+          <div className="grid gap-1">
+            <Label htmlFor="summary-ai" className="gap-1.5">
+              <SparklesIcon className="size-4 text-primary" />
+              Generate Summary with AI
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Google Gemini summarizes the posts, starting with the most voted.
+            </p>
           </div>
+          <Switch id="summary-ai" checked={useSummaryAI} onCheckedChange={setUseSummaryAI} />
+        </div>
+
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={handleEndRetro}>
+            End Retro
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

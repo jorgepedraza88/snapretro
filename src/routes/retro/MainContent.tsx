@@ -11,7 +11,8 @@ export function MainContent({ data }: { data: RetrospectiveData }) {
   const shouldDiplayRetroCards = status === 'active';
 
   return (
-    <div className="relative mx-auto flex size-full flex-col items-center p-8 pb-32 lg:max-w-5xl xl:max-w-7xl">
+    // Bottom padding keeps the last posts clear of the host controls bar.
+    <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-6 px-4 pt-6 pb-36 sm:px-6">
       {shouldDisplayTimer && <Timer defaultTime={timer} />}
       {shouldDiplayRetroCards && <RetroCardGroup retrospectiveData={data} />}
       <EndRetroContainer />

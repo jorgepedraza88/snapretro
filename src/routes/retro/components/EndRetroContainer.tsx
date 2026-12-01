@@ -1,27 +1,23 @@
-import { HiDocumentDuplicate as DuplicateIcon } from 'react-icons/hi2';
 import ReactMarkdown from 'react-markdown';
+import { CopyIcon, PartyPopperIcon } from 'lucide-react';
+import { toast } from 'sonner';
 
-import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRetroSummaryStore } from '@/stores/useRetroSummaryStore';
 import { useRetroContext } from './RetroContextProvider';
 
 export function EndRetroContainer() {
-  const { toast } = useToast();
   const { hasRetroEnded } = useRetroContext();
   const displayedContent = useRetroSummaryStore((state) => state.displayedContent);
 
-  const handleCopyContentToClipboard = () => {
+  const handleCopyContentToClipboard = async () => {
     try {
-      navigator.clipboard.writeText(displayedContent);
-      toast({
-        title: 'Retrospective data copied to the clipboard'
-      });
+      await navigator.clipboard.writeText(displayedContent);
+      toast.success('Retrospective data copied to the clipboard');
     } catch (error) {
       console.log(error);
-      toast({
-        title: 'Error copying to the clipboard'
-      });
+      toast.error('Error copying to the clipboard');
     }
   };
 
@@ -30,24 +26,41 @@ export function EndRetroContainer() {
   }
 
   return (
-    <div className="relative mt-6 w-full">
-      <div className="w-full p-4">
-        <h1 className="text-5xl font-bold dark:text-neutral-100">Congratulations!</h1>
-        <h2 className="mt-1 text-xl font-medium text-neutral-500 dark:text-neutral-300">
-          This Retrospective meeting is finished
-        </h2>
-        <div className="group relative mb-4 mt-4 rounded-lg border border-transparent p-4 hover:border-neutral-200 hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-900">
-          <ReactMarkdown className="markdown">{displayedContent}</ReactMarkdown>
-          <Button
-            variant="outline"
-            size="icon"
-            className="invisible absolute right-4 top-4 text-neutral-500 group-hover:visible"
-            onClick={handleCopyContentToClipboard}
-          >
-            <DuplicateIcon size={16} />
-          </Button>
+    <section className="w-full max-w-3xl py-6">
+      <div className="mb-8 flex flex-col items-center text-center">
+        <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+          <PartyPopperIcon className="size-6" />
         </div>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
+          Congratulations!
+        </h1>
+        <p className="mt-2 text-lg text-muted-foreground">This Retrospective meeting is finished</p>
       </div>
-    </div>
+
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle>Summary</CardTitle>
+          {displayedContent && (
+            <CardAction>
+              <Button variant="outline" size="sm" onClick={handleCopyContentToClipboard}>
+                <CopyIcon data-icon="inline-start" />
+                Copy
+              </Button>
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent>
+          {displayedContent ? (
+            <div className="markdown">
+              <ReactMarkdown>{displayedContent}</ReactMarkdown>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              The summary is shown to the people who were here when the retro ended.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </section>
   );
 }

@@ -1,63 +1,84 @@
-import { FaGithub } from 'react-icons/fa';
-import { PiCoffee as CoffeeIcon } from 'react-icons/pi';
+import { CoffeeIcon } from 'lucide-react';
 
+import { GitHubIcon } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { LINKS } from '@/constants/links';
 import { OnlineUsers } from '@/routes/retro/components/OnlineUsers';
 import { ChatButton } from './ChatButton';
 import { LogoSection } from './LogoSection';
 import { ShareButton } from './ShareButton';
-import { SwitchColorMode } from './SwitchColorMode';
-import { Button } from './ui/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavigationProps {
+  /** The retrospective's name. */
+  title: string;
   /** The retrospective's "Enable chat" setting. */
   showChat: boolean;
 }
 
-export function Navigation({ showChat }: NavigationProps) {
+export function Navigation({ title, showChat }: NavigationProps) {
   return (
-    <div>
-      <div className="flex items-center justify-between border-b bg-neutral-50 px-4 py-1.5 dark:border-neutral-900 dark:bg-neutral-900">
-        <LogoSection />
-        <div className="flex items-center gap-2">
-          <ShareButton />
-          <OnlineUsers />
-          {showChat && <ChatButton />}
-          <SwitchColorMode />
+    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
+      <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <LogoSection />
+          {title && (
+            <>
+              <Separator
+                orientation="vertical"
+                className="hidden h-5 sm:block data-vertical:self-center"
+              />
+              <span className="hidden truncate text-sm font-medium text-muted-foreground sm:block">
+                {title}
+              </span>
+            </>
+          )}
+        </div>
 
-          <div className="mx-2 h-4 w-px bg-violet-500" />
-          <div className="flex items-center gap-2">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" asChild>
-                    <a
-                      href="https://www.buymeacoffee.com/jorgepedraza"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-violet-500 dark:text-violet-400"
-                    >
-                      <CoffeeIcon size={24} className="shrink-0" />
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="bg-violet-500 text-violet-50 dark:bg-violet-900 dark:text-violet-50">
-                  Buy me a Coffee!
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-            <Button variant="ghost" size="icon" asChild>
-              <a
-                href="https://github.com/jorgepedraza88/snapretro"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <FaGithub size={24} className="shrink-0 text-violet-500 dark:text-violet-400" />
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <OnlineUsers />
+          <ShareButton />
+          {showChat && <ChatButton />}
+
+          <Separator
+            orientation="vertical"
+            className="mx-1 hidden h-5 sm:block data-vertical:self-center"
+          />
+
+          <div className="flex items-center">
+            <ThemeToggle />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="hidden text-muted-foreground hover:text-foreground sm:inline-flex"
+                  asChild
+                >
+                  <a href={LINKS.BUY_ME_A_COFFEE} target="_blank" rel="noopener noreferrer">
+                    <CoffeeIcon />
+                    <span className="sr-only">Buy me a coffee</span>
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Buy me a Coffee!</TooltipContent>
+            </Tooltip>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden text-muted-foreground hover:text-foreground sm:inline-flex"
+              asChild
+            >
+              <a href={LINKS.GITHUB} target="_blank" rel="noopener noreferrer">
+                <GitHubIcon className="size-4" />
+                <span className="sr-only">SnapRetro on GitHub</span>
               </a>
             </Button>
           </div>
         </div>
       </div>
-    </div>
+    </header>
   );
 }

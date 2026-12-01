@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 
-import { Toaster } from '@/components/ui/toaster';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import QueryProvider from '@/providers/QueryProvider';
 import { router } from '@/router';
 
+import '@/stores/useThemeStore';
 import './globals.css';
 
 const rootElement = document.getElementById('root');
@@ -17,7 +19,9 @@ if (!rootElement) {
 // Enable it only after checking the realtime subscriptions tolerate effects running twice.
 createRoot(rootElement).render(
   <QueryProvider>
-    <RouterProvider router={router} />
-    <Toaster />
+    <TooltipProvider delayDuration={300}>
+      <RouterProvider router={router} />
+    </TooltipProvider>
+    <Toaster position="bottom-left" />
   </QueryProvider>
 );

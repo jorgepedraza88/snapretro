@@ -26,7 +26,7 @@ export function RetroPage() {
   return (
     <UserSessionWrapper data={data}>
       <RetroContextProvider data={data}>
-        <Navigation showChat={data.enableChat} />
+        <Navigation title={data.name} showChat={data.enableChat} />
         <MainContentWrapper>
           <MainContent data={data} />
         </MainContentWrapper>

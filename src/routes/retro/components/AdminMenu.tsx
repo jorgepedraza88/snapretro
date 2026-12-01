@@ -1,27 +1,30 @@
 import { useEffect } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
-import {
-  HiAdjustmentsHorizontal as AdminSettingsIcon,
-  HiBars4 as ColumnIcons,
-  HiLockClosed as PasswordIcon,
-  HiOutlineClock as TimerIcon
-} from 'react-icons/hi2';
+import { Columns3Icon, KeyRoundIcon, Settings2Icon, TimerIcon } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 
 import { RetrospectiveData } from '@/types/Retro';
 import { useUpdateSettingsMutation } from '@/hooks/api/mutation/useRetroMutations';
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger
+} from '@/components/ui/popover';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { type UpdateRetrospectiveSettingsParams } from '@/lib/retrospectiveApi';
 import { formatTimer } from '@/lib/retroUtils';
-import { cn } from '@/lib/utils';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore } from '@/stores/usePresenceStore';
+import { DockButton } from './DockButton';
 import { EndRetroDialog } from './EndRetroDialog';
 import { useRetroContext } from './RetroContextProvider';
 
@@ -32,6 +35,8 @@ interface AdminMenuData {
   allowMessages: boolean;
   allowVotes: boolean;
 }
+
+const COLUMN_OPTIONS = [2, 3, 4];
 
 export function AdminMenu({ retrospectiveData }: { retrospectiveData: RetrospectiveData }) {
   const { hasRetroEnded } = useRetroContext();
@@ -119,167 +124,143 @@ function AdminMenuForm({ retrospectiveData }: { retrospectiveData: Retrospective
   }, [formValues]);
 
   return (
-    <div className="fixed bottom-8 rounded-lg border bg-neutral-50 px-3 py-2 shadow-md dark:bg-neutral-900">
-      <div className="w-fit text-sm">
-        <FormProvider {...form}>
-          <form className="flex items-center gap-4" onSubmit={form.handleSubmit(onSubmit)}>
-            <Popover>
-              <PopoverTrigger asChild>
-                <div className="flex flex-col items-center">
-                  <Button variant="ghost" size="icon">
-                    <TimerIcon size={20} />
-                  </Button>
-                  <Label className="text-xs">Timer</Label>
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center px-4">
+      <FormProvider {...form}>
+        <form
+          aria-label="Host controls"
+          className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border bg-popover/90 p-1.5 text-popover-foreground shadow-lg backdrop-blur-md"
+          onSubmit={form.handleSubmit(onSubmit)}
+        >
+          <Popover>
+            <PopoverTrigger asChild>
+              <DockButton icon={<TimerIcon />} label="Timer" />
+            </PopoverTrigger>
+            <PopoverContent side="top" sideOffset={10} className="w-64">
+              <PopoverHeader>
+                <div className="flex items-center justify-between">
+                  <PopoverTitle id="timer-duration-title">Timer</PopoverTitle>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {formatTimer(timeLeft)} min
+                  </Badge>
                 </div>
-              </PopoverTrigger>
-              <PopoverContent
-                sideOffset={4}
-                side="top"
-                align="center"
-                className="w-60 bg-neutral-100 dark:bg-neutral-900"
-              >
-                <div>
-                  <div className="">
-                    <Label>Select time:</Label>
-                    <p className="w-full text-center text-sm dark:text-neutral-100">
-                      {formatTimer(timeLeft)} minutes
-                    </p>
-                    <Slider
-                      defaultValue={[300]}
-                      max={600}
-                      min={60}
-                      step={60}
-                      value={[timeLeft]}
-                      className="mt-1"
-                      onValueChange={(val) => setTimeLeft(val[0])}
-                    />
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+                <PopoverDescription>Countdown length.</PopoverDescription>
+              </PopoverHeader>
+              <Slider
+                aria-labelledby="timer-duration-title"
+                max={600}
+                min={60}
+                step={60}
+                value={[timeLeft]}
+                onValueChange={(val) => setTimeLeft(val[0])}
+              />
+            </PopoverContent>
+          </Popover>
 
-            <Controller
-              name="columns"
-              control={form.control}
-              render={({ field }) => (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <div className="flex flex-col items-center">
-                      <Button variant="ghost" size="icon">
-                        <ColumnIcons size={20} />
-                      </Button>
-                      <Label className="text-xs">Columns</Label>
-                    </div>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    sideOffset={4}
-                    side="top"
-                    align="center"
-                    className="w-fit bg-neutral-100 dark:bg-neutral-900"
+          <Controller
+            name="columns"
+            control={form.control}
+            render={({ field }) => (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <DockButton icon={<Columns3Icon />} label="Columns" />
+                </PopoverTrigger>
+                <PopoverContent side="top" sideOffset={10} className="w-fit">
+                  <PopoverHeader>
+                    <PopoverTitle id="columns-title">Columns</PopoverTitle>
+                  </PopoverHeader>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    spacing={0}
+                    aria-labelledby="columns-title"
+                    value={String(field.value)}
+                    onValueChange={(value) => value && field.onChange(Number(value))}
                   >
-                    <div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className={cn('rounded-r-none border', {
-                          'bg-violet-500 text-white': field.value === 2
-                        })}
-                        onClick={() => field.onChange(2)}
+                    {COLUMN_OPTIONS.map((option) => (
+                      <ToggleGroupItem
+                        key={option}
+                        value={String(option)}
+                        className="w-11 tabular-nums data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90"
                       >
-                        2
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className={cn('rounded-none border', {
-                          'bg-violet-500 text-white': field.value === 3
-                        })}
-                        onClick={() => field.onChange(3)}
-                      >
-                        3
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className={cn('rounded-l-none border', {
-                          'bg-violet-500 text-white': field.value === 4
-                        })}
-                        onClick={() => field.onChange(4)}
-                      >
-                        4
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
-            />
+                        {option}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </PopoverContent>
+              </Popover>
+            )}
+          />
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <div className="flex flex-col items-center">
-                  <Button variant="ghost" size="icon">
-                    <PasswordIcon size={16} />
-                  </Button>
-                  <Label className="text-xs">Secret</Label>
-                </div>
-              </PopoverTrigger>
-              <PopoverContent
-                sideOffset={4}
-                side="top"
-                align="center"
-                className="w-fit bg-neutral-100 dark:bg-neutral-900"
-              >
-                <Input placeholder="Add a secret word" {...form.register('password')} />
-              </PopoverContent>
-            </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <DockButton icon={<KeyRoundIcon />} label="Secret" />
+            </PopoverTrigger>
+            <PopoverContent side="top" sideOffset={10} className="w-72">
+              <div className="grid gap-2">
+                <Label htmlFor="admin-secret-word">Secret word</Label>
+                <Input
+                  id="admin-secret-word"
+                  placeholder="Add a secret word"
+                  autoComplete="off"
+                  aria-describedby="admin-secret-word-description"
+                  {...form.register('password')}
+                />
+                <p id="admin-secret-word-description" className="text-sm text-muted-foreground">
+                  Leave it empty to let anyone with the link join.
+                </p>
+              </div>
+            </PopoverContent>
+          </Popover>
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <div className="flex flex-col items-center">
-                  <Button variant="ghost" size="icon">
-                    <AdminSettingsIcon size={16} />
-                  </Button>
-                  <Label className="text-xs">Settings</Label>
-                </div>
-              </PopoverTrigger>
-              <PopoverContent
-                sideOffset={4}
-                side="top"
-                align="center"
-                className="w-fit bg-neutral-100 dark:bg-neutral-900"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-2">
-                    <Controller
-                      name="allowMessages"
-                      control={form.control}
-                      render={({ field }) => (
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      )}
-                    />
-                    <Label className="text-xs">Messages</Label>
+          <Popover>
+            <PopoverTrigger asChild>
+              <DockButton icon={<Settings2Icon />} label="Settings" />
+            </PopoverTrigger>
+            <PopoverContent side="top" sideOffset={10} className="w-72">
+              <div className="grid gap-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="grid gap-1">
+                    <Label htmlFor="admin-allow-messages">Messages</Label>
+                    <p className="text-sm text-muted-foreground">Participants can add posts.</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Controller
-                      name="allowVotes"
-                      control={form.control}
-                      render={({ field }) => (
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      )}
-                    />
-                    <Label className="text-xs">Voting</Label>
-                  </div>
+                  <Controller
+                    name="allowMessages"
+                    control={form.control}
+                    render={({ field }) => (
+                      <Switch
+                        id="admin-allow-messages"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    )}
+                  />
                 </div>
-              </PopoverContent>
-            </Popover>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="grid gap-1">
+                    <Label htmlFor="admin-allow-votes">Voting</Label>
+                    <p className="text-sm text-muted-foreground">Participants can vote on posts.</p>
+                  </div>
+                  <Controller
+                    name="allowVotes"
+                    control={form.control}
+                    render={({ field }) => (
+                      <Switch
+                        id="admin-allow-votes"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    )}
+                  />
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
 
-            <EndRetroDialog />
-          </form>
-        </FormProvider>
-      </div>
+          <div aria-hidden className="mx-1 h-8 w-px bg-border" />
+
+          <EndRetroDialog />
+        </form>
+      </FormProvider>
     </div>
   );
 }

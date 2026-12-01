@@ -1,10 +1,5 @@
 import { useEffect } from 'react';
-import {
-  HiArrowPathRoundedSquare as ArrowIcon,
-  HiMiniPause as PauseIcon,
-  HiMiniPlay as PlayIcon,
-  HiClock as TimerIcon
-} from 'react-icons/hi2';
+import { PauseIcon, PlayIcon, RotateCcwIcon, TimerIcon } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
@@ -75,55 +70,37 @@ export function Timer({ defaultTime }: { defaultTime: number }) {
     handleTimerBroadcast(retrospectiveId, 'reset', defaultTime);
   };
 
+  const isRunning = timerState === 'on';
+  const isFinished = timerState === 'finished';
+
   return (
-    <div className="mb-2 flex items-center gap-2">
-      {isCurrentUserAdmin && timerState !== 'finished' && (
-        <div className="flex items-center gap-1">
-          {timerState !== 'on' && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="size-8 rounded-full p-0 text-violet-900 dark:text-violet-200"
-              onClick={startTimer}
-            >
-              <PlayIcon size={16} />
-            </Button>
-          )}
-          {timerState === 'on' && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="size-8 rounded-full p-0"
-              onClick={pauseTimer}
-            >
-              <PauseIcon size={16} />
-            </Button>
-          )}
-        </div>
+    <div className="flex items-center gap-1 rounded-full border bg-card p-1 shadow-xs">
+      {isCurrentUserAdmin && !isFinished && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="rounded-full"
+          onClick={isRunning ? pauseTimer : startTimer}
+        >
+          {isRunning ? <PauseIcon /> : <PlayIcon />}
+          <span className="sr-only">{isRunning ? 'Pause timer' : 'Start timer'}</span>
+        </Button>
       )}
       <div
+        role="timer"
         className={cn(
-          'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-violet-900 dark:text-violet-200',
-          {
-            'rounded-lg bg-violet-200 text-violet-900 dark:bg-violet-900 dark:text-violet-200':
-              timerState === 'on',
-            'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200': timerState === 'finished'
-          }
+          'flex h-8 items-center gap-2 rounded-full px-3 text-sm font-semibold tabular-nums transition-colors',
+          isRunning && 'bg-primary/10 text-primary',
+          isFinished && 'bg-destructive/10 text-destructive'
         )}
       >
-        <TimerIcon size={16} className={timerState === 'on' ? 'animate-pulse' : ''} />{' '}
+        <TimerIcon className={cn('size-4', isRunning && 'animate-pulse')} />
         {formatTime(timeLeft)}
       </div>
       {isCurrentUserAdmin && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="size-8 rounded-full p-0 text-violet-900 dark:text-violet-200"
-          onClick={handleResetTimer}
-          title="Reset timer"
-        >
-          <ArrowIcon size={16} />
-          <span className="sr-only">Reset</span>
+        <Button size="icon-sm" variant="ghost" className="rounded-full" onClick={handleResetTimer}>
+          <RotateCcwIcon />
+          <span className="sr-only">Reset timer</span>
         </Button>
       )}
     </div>

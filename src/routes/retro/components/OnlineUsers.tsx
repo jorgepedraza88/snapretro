@@ -1,69 +1,89 @@
-import { FaCrown as CrownIcon } from 'react-icons/fa';
+import { CrownIcon } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { usePresenceStore } from '@/stores/usePresenceStore';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { usePresenceStore, type UserPresence } from '@/stores/usePresenceStore';
+
+/** Avatars shown before collapsing the rest into a "+N" bubble. */
+const MAX_VISIBLE_USERS = 5;
+
+const avatarClassName = 'size-8 ring-2 ring-background';
+
+function UserAvatar({ user, isHost }: { user: UserPresence; isHost: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="relative rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Avatar className={avatarClassName}>
+            <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
+              {user.name.slice(0, 1).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          {isHost && (
+            <span className="absolute -top-2 left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full bg-background p-0.5">
+              <CrownIcon className="size-3 fill-warning text-warning" />
+            </span>
+          )}
+          <span className="sr-only">
+            {user.name}
+            {isHost && ' (host)'}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {user.name}
+        {isHost && ' · Host'}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function OnlineUsers() {
   const { onlineUsers, adminId } = usePresenceStore(
     useShallow((state) => ({
       adminId: state.adminId,
-      currentUser: state.currentUser,
       onlineUsers: state.onlineUsers
     }))
   );
-
-  const adminUserId = onlineUsers.find((user) => user.id === adminId)?.id;
 
   if (onlineUsers.length === 0) {
     return null;
   }
 
-  const sortedOnlineUsersByAdmin = onlineUsers.sort((a, b) => {
-    if (a.id === adminUserId) {
-      return -1;
-    }
-    if (b.id === adminUserId) {
-      return 1;
-    }
-    return 0;
-  });
+  // Host first.
+  const sortedUsers = [...onlineUsers].sort(
+    (a, b) => Number(b.id === adminId) - Number(a.id === adminId)
+  );
+  const visibleUsers = sortedUsers.slice(0, MAX_VISIBLE_USERS);
+  const hiddenUsers = sortedUsers.slice(MAX_VISIBLE_USERS);
 
   return (
-    <div>
-      <TooltipProvider>
-        <div className="flex">
-          {sortedOnlineUsersByAdmin.map((user, index) => (
-            <div
-              key={`user.id_${index}`}
-              className="group -ml-3 flex items-center justify-between text-sm"
+    <div className="flex items-center -space-x-2 pr-1">
+      {visibleUsers.map((user) => (
+        <UserAvatar key={user.id} user={user} isHost={user.id === adminId} />
+      ))}
+      {hiddenUsers.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                avatarClassName,
+                'relative flex items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+              )}
             >
-              <div className="relative">
-                {user.id === adminUserId && (
-                  <CrownIcon
-                    size={14}
-                    className="absolute -top-1 left-[13px] z-10 text-yellow-500"
-                  />
-                )}
-                <Tooltip>
-                  <TooltipTrigger>
-                    <Avatar>
-                      <AvatarImage src="" />
-                      <AvatarFallback className="cursor-pointer border-2 border-violet-200 bg-violet-100 text-violet-900 dark:border-violet-800 dark:bg-violet-900 dark:text-violet-100">
-                        {user.name.slice(0, 1).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{user.name}</p>
-                  </TooltipContent>
-                </Tooltip>
-              </div>
-            </div>
-          ))}
-        </div>
-      </TooltipProvider>
+              +{hiddenUsers.length}
+              <span className="sr-only"> more online</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{hiddenUsers.map((user) => user.name).join(', ')}</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
 }

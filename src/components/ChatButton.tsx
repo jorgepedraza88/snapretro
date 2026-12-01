@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { HiChatBubbleLeftRight } from 'react-icons/hi2';
 import { type RealtimeChannel } from '@supabase/supabase-js';
+import { MessagesSquareIcon } from 'lucide-react';
 
 import { useRetrospectiveId } from '@/hooks/useRetrospectiveId';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
@@ -8,13 +8,14 @@ import { createRealtimeChannel } from '@/lib/realtimeChannel';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { supabase } from '@/supabaseClient';
 import { ChatSidebar } from './ChatSidebar';
+import { Button } from './ui/button';
 
 function ChatNotificationDot() {
   return (
-    <>
-      <span className="absolute right-1 top-1 inline-flex size-2 animate-ping rounded-full bg-red-400 opacity-75"></span>
-      <span className="absolute right-1 top-1 inline-flex size-2 rounded-full bg-red-500"></span>
-    </>
+    <span className="absolute top-1.5 right-1.5 flex size-2.5">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-destructive opacity-60" />
+      <span className="relative inline-flex size-2.5 rounded-full bg-destructive ring-2 ring-background" />
+    </span>
   );
 }
 
@@ -60,18 +61,23 @@ export function ChatButton() {
     };
   }, [retrospectiveId, currentUser.id]);
 
+  const hasNotification = chatNotification && !isSidebarOpen;
+
   return (
-    <div>
-      <div className="relative mr-2 mt-1 px-2">
-        <button type="button" onClick={handleToogleSidebar}>
-          <HiChatBubbleLeftRight
-            size={24}
-            className="mt-1 shrink-0 cursor-pointer text-violet-500 transition-colors hover:text-violet-600"
-          />
-        </button>
-        {chatNotification && !isSidebarOpen && <ChatNotificationDot />}
-      </div>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="relative text-muted-foreground hover:text-foreground"
+        onClick={handleToogleSidebar}
+      >
+        <MessagesSquareIcon />
+        {hasNotification && <ChatNotificationDot />}
+        <span className="sr-only">
+          {hasNotification ? 'Open chat (new messages)' : 'Open chat'}
+        </span>
+      </Button>
       <ChatSidebar setIsSidebarOpen={setIsSidebarOpen} isSidebarOpen={isSidebarOpen} />
-    </div>
+    </>
   );
 }

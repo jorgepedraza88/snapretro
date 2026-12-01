@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useMemo } from 'react';
+import { toast } from 'sonner';
 import { useShallow } from 'zustand/shallow';
 
 import { RetrospectiveData } from '@/types/Retro';
@@ -6,7 +7,6 @@ import { useEndRetroMutation } from '@/hooks/api/mutation/useRetroMutations';
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useSummarize } from '@/hooks/useSummarize';
-import { useToast } from '@/hooks/useToast';
 import { generateMarkdownFromJSON } from '@/lib/retroUtils';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore } from '@/stores/usePresenceStore';
@@ -26,8 +26,6 @@ interface RetroContextValue {
 export const RetroContext = React.createContext<RetroContextValue | null>(null);
 
 export function RetroContextProvider({ data, children }: RetroContextProviderProps) {
-  const { toast } = useToast();
-
   const useSummaryAI = useAdminStore((state) => state.useSummaryAI);
   const participantHistory = usePresenceStore((state) => state.participantHistory);
   const symmetricKey = usePresenceStore((state) => state.symmetricKey);
@@ -74,7 +72,7 @@ export function RetroContextProvider({ data, children }: RetroContextProviderPro
         setIsLoadingFinalContent(false);
       }
     } catch (error) {
-      toast({ title: 'Error ending retro', variant: 'destructive' });
+      toast.error('Error ending retro');
       setIsLoadingFinalContent(false);
     }
   }, [
@@ -85,7 +83,6 @@ export function RetroContextProvider({ data, children }: RetroContextProviderPro
     useSummaryAI,
     participantHistory,
     symmetricKey,
-    toast,
     setDisplayedContent,
     endRetroBroadcast
   ]);

@@ -17,7 +17,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "tests", "*.ts"],
+  "include": ["src", "tests", "scripts", "*.ts"],
   // The temporary Next.js AI endpoint (until phase 3) is type-checked through tsconfig.next.json.
   "exclude": ["node_modules", "src/app/api"]
 }

@@ -2,22 +2,17 @@ import { RetrospectiveData } from '@/types/Retro';
 import { cn } from '@/lib/utils';
 import { RetroCard } from './RetroCard';
 
-export function RetroCardGroup({
-  retrospectiveData: retrospectiveData
-}: {
-  retrospectiveData: RetrospectiveData;
-}) {
+const GRID_COLUMNS: Record<number, string> = {
+  2: 'md:grid-cols-2',
+  3: 'md:grid-cols-2 lg:grid-cols-3',
+  4: 'md:grid-cols-2 xl:grid-cols-4'
+};
+
+export function RetroCardGroup({ retrospectiveData }: { retrospectiveData: RetrospectiveData }) {
   const sectionsNumber = retrospectiveData.sections.length;
 
   return (
-    <div
-      className={cn('block w-full gap-4 space-y-4 lg:grid lg:space-y-0', {
-        'grid-cols-1': sectionsNumber === 1,
-        'grid-cols-2': sectionsNumber === 2,
-        'grid-cols-3': sectionsNumber === 3,
-        'grid-cols-4': sectionsNumber === 4
-      })}
-    >
+    <div className={cn('grid w-full grid-cols-1 gap-4', GRID_COLUMNS[sectionsNumber])}>
       {retrospectiveData.sections.map((section) => (
         <RetroCard
           key={section.id}

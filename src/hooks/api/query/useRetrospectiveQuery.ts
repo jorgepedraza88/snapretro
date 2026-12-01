@@ -18,6 +18,7 @@ function mapToRetrospectiveData(record: RetrospectiveRecord): RetrospectiveData 
 
   return {
     id: record.id,
+    name: record.name,
     adminId: record.admin_id,
     adminName: settings.adminName || '',
     date: new Date(record.created_at),

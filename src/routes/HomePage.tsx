@@ -1,59 +1,46 @@
-import { FaGithub } from 'react-icons/fa';
-import { HiOutlineUserGroup as CreateRetroIcon } from 'react-icons/hi2';
 import { Link } from 'react-router';
+import { PlusIcon } from 'lucide-react';
 
+import { Illustration } from '@/components/Illustration';
 import { JoinRetroButton } from '@/components/JoinRetroButton';
-import { LogoSection } from '@/components/LogoSection';
-import { SwitchColorMode } from '@/components/SwitchColorMode';
+import { SiteHeader } from '@/components/SiteHeader';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
 
 export function HomePage() {
   return (
-    <div className="relative flex h-screen flex-col justify-center overflow-hidden bg-gray-50 p-8 font-[family-name:var(--font-geist-sans)] dark:bg-neutral-800 lg:p-4">
-      <a
-        href="https://github.com/jorgepedraza88/snapretro"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed right-6 top-4"
-      >
-        <FaGithub size={24} className="text-violet-500 dark:text-violet-400" />
-      </a>
-      <div className="absolute left-6 top-4 flex items-center gap-2">
-        <LogoSection />
-        <SwitchColorMode />
+    <div className="relative isolate flex min-h-svh flex-col overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_-5%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_75%_60%_at_50%_0%,black,transparent)] bg-size-[56px_56px] opacity-70" />
       </div>
-      <main className="flex flex-col items-center justify-center">
-        <img
-          className="absolute -right-14 top-20 w-[200px] rotate-6 opacity-90 lg:-right-32 lg:top-10 lg:w-[400px]"
-          src="/scrum.svg"
-          alt="create retrospetives meeting for free"
-        />
-        <img
-          className="absolute -left-6 bottom-16 hidden w-[300px] -rotate-6 opacity-90 lg:block"
-          src="/team-up.svg"
-          alt="team up to create retrospetives meeting for free"
-        />
-        <h1 className="z-10 text-center text-3xl leading-tight tracking-tight dark:text-neutral-100 lg:text-left lg:text-8xl">
-          Create, share, and grow
-        </h1>
-        <h2 className="text-lg tracking-tight text-neutral-500 dark:text-neutral-100 lg:my-2 lg:text-5xl">
-          The easiest way to run retrospectives
-        </h2>
-        <h3 className="text-l mt-2 tracking-tight dark:text-neutral-100 lg:mt-4 lg:text-2xl">
-          Quick, secure, and no sign-up required.
-        </h3>
-        <div className="mt-8 max-w-96 items-center justify-center gap-4 lg:flex">
-          <Button size="lg" className="mb-2 w-full lg:mb-0 lg:w-auto" asChild>
-            <Link to={ROUTES.CREATE_RETRO}>
-              <CreateRetroIcon size={24} />
-              Start a new retrospective
-            </Link>
-          </Button>
-          <JoinRetroButton />
+
+      <SiteHeader />
+
+      <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 pt-10 pb-16 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-0">
+        <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
+          <h1 className="font-heading text-5xl font-semibold tracking-tighter text-balance sm:text-6xl lg:text-7xl">
+            Create, share, and <span className="text-primary">grow</span>
+          </h1>
+          <h2 className="mt-6 text-xl font-medium tracking-tight text-pretty sm:text-2xl">
+            The easiest way to run retrospectives
+          </h2>
+          <p className="mt-2 text-base text-muted-foreground sm:text-lg">
+            Quick, secure, and no sign-up required.
+          </p>
+          <div className="mt-10 flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center lg:justify-start">
+            <Button size="lg" className="h-11 px-5" asChild>
+              <Link to={ROUTES.CREATE_RETRO}>
+                <PlusIcon />
+                Start a new retrospective
+              </Link>
+            </Button>
+            <JoinRetroButton />
+          </div>
         </div>
+
+        <Illustration name="scrum" className="mx-auto w-full max-w-xs sm:max-w-md lg:max-w-none" />
       </main>
-      <footer className="row-start-3 flex flex-wrap items-center justify-center gap-6"></footer>
     </div>
   );
 }

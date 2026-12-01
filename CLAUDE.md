@@ -34,6 +34,7 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 - `npx playwright test` - Run all E2E tests (expects the app on http://localhost:3000; ignores `tests/db`)
 - `npx playwright test --ui` - Run tests in UI mode
 - `npx playwright show-report` - Show test report
+- `pnpm check:contrast` - WCAG AA contrast check of the theme tokens in `src/globals.css` (light and dark). Run it after changing a color.
 
 ## Architecture
 
@@ -43,14 +44,16 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 - **Backend**: Supabase — Postgres functions as the data API, Realtime for presence/broadcast; a temporary Next.js 16 route handler for the AI summary
 - **Database**: PostgreSQL, schema and API defined by SQL migrations in `supabase/migrations`
 - **State Management**: Zustand
-- **UI Components**: shadcn/ui (Radix UI + Tailwind CSS 3)
+- **UI Components**: shadcn/ui, style `radix-vega` (unified `radix-ui` package) + Tailwind CSS 4 (`@tailwindcss/vite`, no `tailwind.config`), lucide icons, sonner toasts, Geist font
 - **Encryption**: TweetNaCl (XSalsa20-Poly1305 `secretbox`)
 - **AI**: Google Gemini (via Vercel AI SDK) for retrospective summaries
 
 ### Project Structure
 ```
-index.html                     # SPA entry (title, meta, #root)
-vite.config.ts                 # Vite config: @ alias, port 3000, /api proxy (AI summary only)
+index.html                     # SPA entry (title, meta, #root, inline script that applies the theme before paint)
+vite.config.ts                 # Vite config: React + Tailwind plugins, @ alias, port 3000, /api proxy (AI summary only)
+components.json                # shadcn/ui config (style radix-vega, CSS variables)
+scripts/check-contrast.ts      # WCAG check of the theme tokens (pnpm check:contrast)
 supabase/
 ├── config.toml                # Supabase CLI config (local stack)
 └── migrations/                # Schema + RPC data API (SQL)
@@ -60,7 +63,7 @@ tests/
 src/
 ├── main.tsx                   # Mounts providers + RouterProvider
 ├── router.tsx                 # Route table (lazy-loaded pages)
-├── globals.css                # Tailwind entry
+├── globals.css                # Tailwind entry + theme tokens (light/dark) + summary markdown styles
 ├── supabaseClient.ts          # Typed supabase-js client
 ├── routes/                    # Pages
 │   ├── HomePage.tsx
@@ -70,7 +73,7 @@ src/
 │   └── NotFoundPage.tsx       # Also the catch-all (*) route
 ├── app/api/summarize*/        # TEMPORARY Next.js route handlers (AI summary, until phase 3)
 ├── components/                # React components
-│   └── ui/                    # shadcn/ui components
+│   └── ui/                    # shadcn/ui components (add more with `pnpm shadcn add <name>`)
 ├── hooks/
 │   ├── api/query|mutation/    # React Query hooks over src/lib/retrospectiveApi.ts
 │   ├── useRetrospectiveId.ts  # Reads :id inside /retro/:id
@@ -81,7 +84,7 @@ src/
 ├── types/
 │   ├── database.ts            # supabase-js Database type (RPC signatures)
 │   └── Retro.ts               # UI types + raw RPC record types
-├── constants/                 # Routes and realtime event keys
+├── constants/                 # Routes, external links and realtime event keys
 └── lib/
     ├── retrospectiveApi.ts    # One typed wrapper per RPC function
     ├── cryptoClient.ts        # Encryption/decryption utilities
@@ -151,6 +154,7 @@ Main stores:
 - **useTypingStore**: Who else is typing, per section
 - **useAdminStore**: Timer state, time remaining, admin controls
 - **useRetroSummaryStore**: AI summary display content
+- **useThemeStore**: Light / dark / system theme, saved in `localStorage` key `snapretro-theme`; toggles `.dark` on `<html>`. The inline script in `index.html` applies it before the first paint and must stay in sync with it
 
 #### AI Summary Generation
 - Endpoint: `POST /api/summarize` (temporary Next.js route handler)
@@ -179,7 +183,7 @@ Main stores:
 ### Path Aliases
 The project uses `@/*` to reference `src/*` (tsconfig `paths`, resolved by Vite via `resolve.tsconfigPaths`):
 ```typescript
-import { useToast } from '@/hooks/useToast';
+import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
 ```
 
@@ -190,3 +194,6 @@ import { ROUTES } from '@/constants/routes';
 - **Encryption**: All user-generated content (posts) must be encrypted before DB write
 - **Admin Role**: The creator hosts; if the host leaves, the longest-connected participant takes over and it is saved in the database
 - **StrictMode is off** (matches the old `reactStrictMode: false`); check the realtime subscriptions before enabling it.
+- **Colors only from theme tokens**: use `bg-background`, `text-muted-foreground`, `bg-primary`, `bg-surface`... never palette colors (`violet-500`, `neutral-800`) or `dark:` color overrides. Light and dark differ only in `src/globals.css`; after changing a token run `pnpm check:contrast`. Tinted backgrounds stay at `bg-x/10` (`/15` on hover), the range that check covers.
+- **Toasts**: `import { toast } from 'sonner'` (`toast()`, `toast.success()`, `toast.error()`).
+- **Icons**: lucide-react; brand marks lucide lacks live in `src/components/icons.tsx`.
