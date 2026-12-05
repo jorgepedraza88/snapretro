@@ -31,6 +31,7 @@ const API_FUNCTIONS = [
   'end_retrospective',
   'get_retrospective',
   'remove_vote',
+  'reorder_sections',
   'set_retrospective_admin',
   'update_retrospective_settings',
   'update_section_name'
@@ -79,7 +80,8 @@ async function queryAs<T>(db: PGlite, role: Role, sql: string, params: unknown[]
 }
 
 // Calls an API function with named arguments, like supabase.rpc(fn, args). Objects are sent
-// as JSON text; undefined arguments are left out so the SQL defaults apply.
+// as JSON text; arrays as they are, so PGlite serializes them for the parameter's type (text[]
+// or jsonb). Undefined arguments are left out so the SQL defaults apply.
 async function rpc<T = unknown>(
   db: PGlite,
   fn: string,
@@ -89,7 +91,9 @@ async function rpc<T = unknown>(
   const entries = Object.entries(args).filter(([, value]) => value !== undefined);
   const call = entries.map(([name], index) => `${name} => $${index + 1}`).join(', ');
   const params = entries.map(([, value]) =>
-    value !== null && typeof value === 'object' ? JSON.stringify(value) : value
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? JSON.stringify(value)
+      : value
   );
   const rows = await queryAs<{ result: T }>(
     db,
@@ -193,6 +197,14 @@ function vote(
 
 function updateSettings(db: PGlite, id: string, args: Record<string, unknown>) {
   return rpc(db, 'update_retrospective_settings', { p_id: id, ...args });
+}
+
+function reorderSections(db: PGlite, retroId: string, sectionIds: unknown) {
+  return rpc(db, 'reorder_sections', { p_retrospective_id: retroId, p_section_ids: sectionIds });
+}
+
+function sectionOrder(retrospective: RetrospectiveJson) {
+  return retrospective.sections.map((section) => [section.sort_order, section.id]);
 }
 
 function findPost(retrospective: RetrospectiveJson, postId: string) {
@@ -918,6 +930,98 @@ describe('update_section_name and update_retrospective_settings', () => {
 });
 
 // ---------------------------------------------------------------------------
+// reorder_sections
+// ---------------------------------------------------------------------------
+
+describe('reorder_sections', () => {
+  let db: PGlite;
+
+  before(async () => {
+    db = await createDatabase();
+  });
+
+  after(() => db.close());
+
+  async function sectionIdsOf(id: string) {
+    return (await getRetrospective(db, id)).sections.map((section) => section.id);
+  }
+
+  it('saves the new column order and keeps each post in its column', async () => {
+    const id = await createRetrospective(db, { p_sections_number: 4 });
+    const [a, b, c, d] = await sectionIdsOf(id);
+    const post = await createPost(db, id, b, ALICE);
+
+    await reorderSections(db, id, [c, a, d, b]);
+
+    const retrospective = await getRetrospective(db, id);
+    assert.deepEqual(sectionOrder(retrospective), [
+      [0, c],
+      [1, a],
+      [2, d],
+      [3, b]
+    ]);
+    assert.equal(retrospective.sections[0].name, 'Action items');
+    assert.deepEqual(retrospective.sections[3].posts, [post]);
+
+    // Sending the current order again changes nothing.
+    await reorderSections(db, id, [c, a, d, b]);
+    assert.deepEqual(await getRetrospective(db, id), retrospective);
+  });
+
+  it('rejects any list that is not exactly the sections of the retrospective (22023)', async () => {
+    const id = await createRetrospective(db);
+    const otherId = await createRetrospective(db, { p_name: 'Other team' });
+    const [a, b, c] = await sectionIdsOf(id);
+    const [foreign] = await sectionIdsOf(otherId);
+    const before = await getRetrospective(db, id);
+
+    const invalid: unknown[] = [
+      null,
+      [],
+      [c, a],
+      [c, b, a, foreign],
+      [c, b, foreign],
+      [c, b, b],
+      [c, b, a, a],
+      [c, b, null],
+      [c, b, 'missing-section']
+    ];
+    for (const sectionIds of invalid) {
+      await assertSqlState(reorderSections(db, id, sectionIds), '22023', /exactly once/);
+    }
+
+    assert.deepEqual(await getRetrospective(db, id), before);
+    assert.deepEqual(sectionOrder(await getRetrospective(db, otherId))[0], [0, foreign]);
+  });
+
+  it('rejects unknown retrospectives (P0002)', async () => {
+    await assertSqlState(reorderSections(db, 'missing-retro', ['missing-section']), 'P0002');
+  });
+
+  it('resizing follows the new order: new columns go last, removed ones come from the end', async () => {
+    const id = await createRetrospective(db, { p_sections_number: 3 });
+    const [a, b, c] = await sectionIdsOf(id);
+    await reorderSections(db, id, [c, a, b]);
+
+    await updateSettings(db, id, { p_sections_number: 4 });
+    const grown = await getRetrospective(db, id);
+    assert.deepEqual(sectionOrder(grown).slice(0, 3), [
+      [0, c],
+      [1, a],
+      [2, b]
+    ]);
+    assert.equal(grown.sections[3].sort_order, 3);
+    assert.equal(grown.sections[3].name, 'Untitled Section');
+
+    await updateSettings(db, id, { p_sections_number: 2 });
+    assert.deepEqual(sectionOrder(await getRetrospective(db, id)), [
+      [0, c],
+      [1, a]
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // end_retrospective / set_retrospective_admin
 // ---------------------------------------------------------------------------
 
@@ -952,11 +1056,13 @@ describe('end_retrospective and set_retrospective_admin', () => {
 
   it('rejects every change to an ended retrospective (55000)', async () => {
     const id = await createRetrospective(db);
-    const sectionId = (await getRetrospective(db, id)).sections[0].id;
+    const sectionIds = (await getRetrospective(db, id)).sections.map((section) => section.id);
+    const sectionId = sectionIds[0];
     const post = await createPost(db, id, sectionId, ALICE);
     await rpc(db, 'end_retrospective', { p_id: id });
 
     const attempts: (() => Promise<unknown>)[] = [
+      () => reorderSections(db, id, [...sectionIds].reverse()),
       () => createPost(db, id, sectionId, BOB),
       () => rpc(db, 'delete_post', { p_retrospective_id: id, p_post_id: post.id }),
       () => vote(db, 'add_vote', id, post.id, BOB),
