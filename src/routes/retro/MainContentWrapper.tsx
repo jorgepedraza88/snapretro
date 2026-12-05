@@ -17,5 +17,5 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
     );
   }
 
-  return <main className="flex flex-1 flex-col">{children}</main>;
+  return <main className="flex flex-1 flex-col print:block">{children}</main>;
 }
