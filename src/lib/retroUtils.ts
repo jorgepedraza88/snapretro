@@ -36,6 +36,25 @@ export function generateMarkdownFromJSON(
   return markdownTemplate;
 }
 
+/**
+ * Opens the browser's print dialog, from which the page can be saved as a PDF. Browsers suggest
+ * document.title as the file name, so it is `title` until printing is over.
+ */
+export function printWithTitle(title: string) {
+  const previousTitle = document.title;
+
+  window.addEventListener(
+    'afterprint',
+    () => {
+      document.title = previousTitle;
+    },
+    { once: true }
+  );
+
+  document.title = title;
+  window.print();
+}
+
 export const formatTimer = (value: number) => {
   const milliseconds = value * 1000;
   const duration = Duration.fromObject({ milliseconds });

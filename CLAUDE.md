@@ -89,7 +89,7 @@ src/
     ├── retrospectiveApi.ts    # One typed wrapper per RPC function
     ├── cryptoClient.ts        # Encryption/decryption utilities
     ├── realtimeChannel.ts     # createRealtimeChannel(): safe supabase.channel() for components
-    ├── retroUtils.ts          # Timer formatting, markdown export
+    ├── retroUtils.ts          # Timer formatting, markdown export, print dialog
     └── utils.ts               # cn() helper
 ```
 
@@ -202,5 +202,6 @@ import { ROUTES } from '@/constants/routes';
 - **Admin Role**: The creator hosts; if the host leaves, the longest-connected participant takes over and it is saved in the database
 - **StrictMode is off** (matches the old `reactStrictMode: false`); check the realtime subscriptions before enabling it.
 - **Colors only from theme tokens**: use `bg-background`, `text-muted-foreground`, `bg-primary`, `bg-surface`... never palette colors (`violet-500`, `neutral-800`) or `dark:` color overrides. Light and dark differ only in `src/globals.css`; after changing a token run `pnpm check:contrast`. Tinted backgrounds stay at `bg-x/10` (`/15` on hover), the range that check covers.
+- **Printing**: the summary's "Export PDF" opens the browser's print dialog (`printWithTitle`). Hide what should not be on paper with `print:hidden`. The dark tokens are wrapped in `@media screen`, so paper always uses the light theme.
 - **Toasts**: `import { toast } from 'sonner'` (`toast()`, `toast.success()`, `toast.error()`).
 - **Icons**: lucide-react; brand marks lucide lacks live in `src/components/icons.tsx`.

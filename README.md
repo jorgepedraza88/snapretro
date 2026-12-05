@@ -24,8 +24,9 @@
    secret-word prompt when people join.
 2. **Collect feedback together.** Rename the columns to fit your session. See who's online, use a
    shared countdown and optional chat, and vote on posts to decide what to discuss first.
-3. **Wrap up and share the outcome.** Close the session and copy the Markdown recap, or generate
-   an AI summary with OpenRouter if you've configured it.
+3. **Wrap up and share the outcome.** Close the session, then copy the Markdown recap or save it as
+   a PDF from the browser's print dialog. If you've configured OpenRouter, the recap can be an AI
+   summary.
 
 ## Quick start
 
@@ -71,8 +72,8 @@ Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env`. The template uses
 API together. When ending a retrospective, enable **Generate Summary with AI** to use it.
 
 The browser encrypts board posts before saving them. The session key lives in participants'
-browser memory, so copy the recap before everyone leaves. When AI summarization is enabled for
-a session, the summary API decrypts the posts and sends their contents to OpenRouter.
+browser memory, so copy or export the recap before everyone leaves. When AI summarization is enabled
+for a session, the summary API decrypts the posts and sends their contents to OpenRouter.
 
 ## Development
 

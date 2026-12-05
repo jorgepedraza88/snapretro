@@ -20,7 +20,7 @@ interface NavigationProps {
 
 export function Navigation({ title, showChat }: NavigationProps) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md print:hidden">
       <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <LogoSection />

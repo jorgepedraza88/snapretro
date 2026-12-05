@@ -12,10 +12,10 @@ export function MainContent({ data }: { data: RetrospectiveData }) {
 
   return (
     // Bottom padding keeps the last posts clear of the host controls bar.
-    <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-6 px-4 pt-6 pb-36 sm:px-6">
+    <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-6 px-4 pt-6 pb-36 sm:px-6 print:block print:p-0">
       {shouldDisplayTimer && <Timer defaultTime={timer} />}
       {shouldDiplayRetroCards && <RetroCardGroup retrospectiveData={data} />}
-      <EndRetroContainer />
+      <EndRetroContainer retroName={data.name} />
       <AdminMenu retrospectiveData={data} />
     </div>
   );
