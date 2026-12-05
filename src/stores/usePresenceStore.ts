@@ -1,5 +1,6 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 export type UserPresence = {
   id: string;
@@ -7,15 +8,20 @@ export type UserPresence = {
   avatarUrl?: string;
   hasBeenDisconnected?: boolean;
   symmetricKey?: string;
+  /** When this connection started (ms). The longest-present user succeeds a host who leaves. */
+  joinedAt?: number;
 };
 
 type PresenceState = {
+  /** Retrospective that adminId, symmetricKey, onlineUsers and participantHistory belong to. */
+  retrospectiveId: string | null;
   onlineUsers: UserPresence[];
   currentUser: UserPresence;
   channel: RealtimeChannel | null;
   adminId: string | null;
   symmetricKey?: string;
   participantHistory: UserPresence[];
+  enterRetrospective: (retrospectiveId: string) => void;
   setSymmetricKey: (key: string) => void;
   setAdminId: (adminId: string) => void;
   setChannel: (channel: RealtimeChannel | null) => void;
@@ -23,41 +29,53 @@ type PresenceState = {
   getCurrentUser: () => UserPresence;
   updateOnlineUsers: (users: UserPresence[]) => void;
   addToParticipantHistory: (user: UserPresence) => void;
-  handleAdminChange: (newAdminId: string, oldAdminId?: string) => Promise<void>;
 };
 
-export const usePresenceStore = create<PresenceState>((set, get) => ({
-  onlineUsers: [],
-  currentUser: { id: 'guest', name: 'Guest', isAdmin: false },
-  channel: null,
-  adminId: null,
-  symmetricKey: undefined,
-  participantHistory: [],
+export const usePresenceStore = create<PresenceState>()(
+  persist(
+    (set, get) => ({
+      retrospectiveId: null,
+      onlineUsers: [],
+      currentUser: { id: 'guest', name: 'Guest' },
+      channel: null,
+      adminId: null,
+      symmetricKey: undefined,
+      participantHistory: [],
 
-  setSymmetricKey: (symmetricKey: string) => set({ symmetricKey }),
-  setAdminId: (adminId) => set({ adminId }),
-  setChannel: (channel) => set({ channel }),
-  getCurrentUser: () => get().currentUser,
-  setCurrentUser: (user) => set({ currentUser: user }),
-  updateOnlineUsers: (users) => set({ onlineUsers: users }),
+      enterRetrospective: (retrospectiveId) => {
+        if (get().retrospectiveId === retrospectiveId) {
+          return;
+        }
 
-  addToParticipantHistory: (user) => {
-    const { participantHistory } = get();
-    const userExists = participantHistory.some((participant) => participant.id === user.id);
+        // Nothing from another retrospective (its key, host or participants) may leak into this one.
+        set({
+          retrospectiveId,
+          adminId: null,
+          symmetricKey: undefined,
+          onlineUsers: [],
+          participantHistory: []
+        });
+      },
+      setSymmetricKey: (symmetricKey: string) => set({ symmetricKey }),
+      setAdminId: (adminId) => set({ adminId }),
+      setChannel: (channel) => set({ channel }),
+      getCurrentUser: () => get().currentUser,
+      setCurrentUser: (user) => set({ currentUser: user }),
+      updateOnlineUsers: (users) => set({ onlineUsers: users }),
 
-    if (!userExists) {
-      set({ participantHistory: [...participantHistory, user] });
+      addToParticipantHistory: (user) => {
+        const { participantHistory } = get();
+        const userExists = participantHistory.some((participant) => participant.id === user.id);
+
+        if (!userExists) {
+          set({ participantHistory: [...participantHistory, user] });
+        }
+      }
+    }),
+    {
+      name: 'snapretro-session',
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (state) => ({ currentUser: state.currentUser })
     }
-  },
-
-  handleAdminChange: async (newAdminId) => {
-    const { channel } = get();
-
-    // If there is not supabase channel subscription yet, we can't execute this
-    if (!channel) {
-      return;
-    }
-
-    set({ adminId: newAdminId });
-  }
-}));
+  )
+);

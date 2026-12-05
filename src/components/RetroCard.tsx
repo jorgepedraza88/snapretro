@@ -1,41 +1,46 @@
-'use client';
-
-import { startTransition, useEffect, useOptimistic, useRef, useState } from 'react';
-import {
-  HiPencil as EditIcon,
-  HiTrash as RemoveIcon,
-  HiHandThumbUp as VoteIcon,
-  HiOutlineChatBubbleOvalLeftEllipsis as WritingIcon
-} from 'react-icons/hi2';
-import { MdKeyboardReturn as EnterIcon } from 'react-icons/md';
+import { memo, startTransition, useOptimistic, useRef, useState } from 'react';
+import { CornerDownLeftIcon, PencilIcon, ThumbsUpIcon, Trash2Icon } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useShallow } from 'zustand/shallow';
 
-import { RetrospectiveData, RetrospectiveSection } from '@/types/Retro';
-import { useRealtimeActions } from '@/hooks/useRealtimeActions';
+import { RetrospectiveSection } from '@/types/Retro';
 import {
-  addVoteToPost,
-  createPost,
-  destroyPost,
-  editRetroSectionTitle,
-  removeVoteFromPost
-} from '@/app/actions';
-import { decryptMessage, encryptMessage } from '@/app/cryptoClient';
+  useCreatePostMutation,
+  useDeletePostMutation
+} from '@/hooks/api/mutation/usePostMutations';
+import { useUpdateSectionTitleMutation } from '@/hooks/api/mutation/useSectionMutations';
+import { useAddVoteMutation, useRemoveVoteMutation } from '@/hooks/api/mutation/useVoteMutations';
+import { useRealtimeActions } from '@/hooks/useRealtimeActions';
+import { encryptMessage, tryDecryptMessage } from '@/lib/cryptoClient';
 import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
-import { supabase } from '@/supabaseClient';
+import { useTypingStore } from '@/stores/useTypingStore';
+import { ColumnDragHandle, SORTABLE_CARD_CLASSES } from './SortableColumn';
+import { Badge } from './ui/badge';
 import { Button } from './ui/button';
-import { Card, CardDescription, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 
+/** While typing, the `writing` broadcast is renewed at most this often (receivers expire it). */
+const TYPING_BROADCAST_INTERVAL_MS = 2000;
+
 interface RetroCardProps {
-  title: string;
   description?: string;
   section: RetrospectiveSection;
-  retrospectiveData: RetrospectiveData;
+  allowMessages: boolean;
+  allowVotes: boolean;
 }
 
-export function RetroCard({ title, description, section, retrospectiveData }: RetroCardProps) {
+/**
+ * One column of the board. Memoized with primitive props: reordering the columns, or a refetch
+ * that leaves this section untouched (React Query keeps its object), does not re-render it, so its
+ * posts are not decrypted again.
+ */
+export const RetroCard = memo(function RetroCard({
+  description,
+  section,
+  allowMessages,
+  allowVotes
+}: RetroCardProps) {
   const { currentUser, adminId, symmetricKey } = usePresenceStore(
     useShallow((state) => ({
       symmetricKey: state.symmetricKey,
@@ -46,10 +51,19 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
 
   const { writingAction, revalidatePageBroadcast } = useRealtimeActions();
   const postFormRef = useRef<HTMLFormElement>(null);
+  const lastTypingBroadcastRef = useRef(0);
+  const isSomeoneElseTyping = useTypingStore(
+    (state) => (state.typingBySection[section.id]?.length ?? 0) > 0
+  );
 
-  const [isWriting, setIsWriting] = useState(false);
+  const createPostMutation = useCreatePostMutation();
+  const deletePostMutation = useDeletePostMutation();
+  const addVoteMutation = useAddVoteMutation();
+  const removeVoteMutation = useRemoveVoteMutation();
+  const updateSectionTitleMutation = useUpdateSectionTitleMutation();
+
   const [isEditingSectionTitle, setIsEditingSectionTitle] = useState(false);
-  const [newSectionTitle, setNewSectionTitle] = useState(title);
+  const [newSectionTitle, setNewSectionTitle] = useState(section.title);
 
   const [optimisticTitle, addOptimisticTitle] = useOptimistic(section.title);
   const [optimisticPosts, addOptimisticPosts] = useOptimistic(section.posts);
@@ -57,42 +71,45 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
   const retrospectiveId = section.retrospectiveId;
   const isCurrentUserAdmin = adminId === currentUser.id;
 
-  const sortedPostsByVotes = optimisticPosts.sort((a, b) => b.votes.length - a.votes.length);
+  // Copy before sorting: these arrays come from the query cache.
+  const sortedPostsByVotes = [...optimisticPosts].sort((a, b) => b.votes.length - a.votes.length);
 
-  useEffect(() => {
-    const channel = supabase.channel(`retrospective:${retrospectiveId}`);
+  // Posts encrypted with another key cannot be read and are hidden.
+  const visiblePosts = sortedPostsByVotes.flatMap((post) => {
+    const text = symmetricKey ? tryDecryptMessage(post.content, symmetricKey) : null;
+    return text ? [{ post, text }] : [];
+  });
 
-    channel
-      .on('broadcast', { event: 'writing' }, ({ payload }) => {
-        if (section.id === payload.sectionId && currentUser.id !== payload.userId) {
-          setIsWriting(true);
-        }
-      })
-      .on('broadcast', { event: 'stop-writing' }, ({ payload }) => {
-        if (section.id === payload.sectionId) {
-          setIsWriting(false);
-        }
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleNewPostChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isWriting) {
-      setIsWriting(true);
-      writingAction(retrospectiveId, section.id, currentUser.id, 'start');
+  const stopTypingBroadcast = () => {
+    if (lastTypingBroadcastRef.current === 0) {
+      return;
     }
 
-    if (e.target.value === '') {
-      writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+    lastTypingBroadcastRef.current = 0;
+    writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+  };
 
+  const handleNewPostChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.value === '') {
+      stopTypingBroadcast();
       return;
+    }
+
+    const now = Date.now();
+    if (now - lastTypingBroadcastRef.current >= TYPING_BROADCAST_INTERVAL_MS) {
+      lastTypingBroadcastRef.current = now;
+      writingAction(retrospectiveId, section.id, currentUser.id, 'start');
     }
   };
 
   const handleSavePost = async (formData: FormData) => {
-    const postContent = formData.get('content') as string;
+    const postContent = (formData.get('content') as string).trim();
 
-    writingAction(retrospectiveId, section.id, currentUser.id, 'stop');
+    stopTypingBroadcast();
+
+    if (!postContent) {
+      return;
+    }
 
     try {
       const temporalId = nanoid(5);
@@ -114,9 +131,11 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
 
       postFormRef.current?.reset();
 
-      await createPost({
+      await createPostMutation.mutateAsync({
+        retrospectiveId,
         sectionId: section.id,
-        newPost
+        userId: newPost.userId,
+        content: newPost.content
       });
 
       revalidatePageBroadcast(retrospectiveId);
@@ -130,7 +149,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
       addOptimisticPosts((prev) => prev.filter((post) => post.id !== postId));
     });
 
-    await destroyPost({ postId });
+    await deletePostMutation.mutateAsync({ retrospectiveId, postId });
 
     revalidatePageBroadcast(retrospectiveId);
   };
@@ -138,9 +157,10 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
   const handleChangeSectionTitle = async () => {
     addOptimisticTitle(newSectionTitle);
 
-    await editRetroSectionTitle({
-      title: newSectionTitle,
-      sectionId: section.id
+    await updateSectionTitleMutation.mutateAsync({
+      retrospectiveId,
+      sectionId: section.id,
+      name: newSectionTitle
     });
 
     revalidatePageBroadcast(retrospectiveId);
@@ -163,7 +183,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
           })
         );
       });
-      await removeVoteFromPost(postId, currentUser.id);
+      await removeVoteMutation.mutateAsync({ retrospectiveId, postId, userId: currentUser.id });
 
       revalidatePageBroadcast(retrospectiveId);
     } else {
@@ -180,122 +200,171 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
           })
         );
       });
-      await addVoteToPost(postId, currentUser.id);
+      await addVoteMutation.mutateAsync({ retrospectiveId, postId, userId: currentUser.id });
       revalidatePageBroadcast(retrospectiveId);
     }
   };
 
+  const canPost = allowMessages;
+
   return (
-    <div className="h-full">
-      <Card className="flex h-full flex-col justify-between bg-gray-100 pb-4 dark:bg-neutral-600">
-        <div>
-          <div className="group mb-2 rounded-t-lg bg-violet-100 p-2 dark:bg-neutral-700">
-            <CardTitle className="flex items-center justify-between text-lg text-violet-900 dark:text-neutral-100">
-              {isEditingSectionTitle ? (
-                <form action={handleChangeSectionTitle}>
-                  <Input
-                    value={newSectionTitle}
-                    className="w-full"
-                    name="title"
-                    onChange={(e) => setNewSectionTitle(e.target.value)}
-                    onBlur={() => setIsEditingSectionTitle(false)}
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        setIsEditingSectionTitle(false);
-                      }
-                    }}
-                  />
-                </form>
-              ) : (
-                optimisticTitle
-              )}
-              {isCurrentUserAdmin && !isEditingSectionTitle && (
-                <Button
-                  size="icon"
-                  className="bg-invisible invisible text-violet-900 hover:bg-violet-200 group-hover:visible"
-                  onClick={() => setIsEditingSectionTitle(true)}
-                >
-                  <EditIcon size={24} className="shrink-0" />
-                </Button>
-              )}
-            </CardTitle>
-            <CardDescription>{description}</CardDescription>
-          </div>
-          <div>
-            <form
-              ref={postFormRef}
-              action={handleSavePost}
-              className="group mx-2 mb-4 flex items-center rounded-md border bg-white pr-2 focus-within:outline-[1px] focus-within:outline-offset-0 focus-within:ring-[1px] focus-within:ring-violet-500 dark:bg-neutral-800"
-            >
+    <div className="flex flex-1 flex-col">
+      <section
+        className={cn(
+          'flex flex-1 flex-col rounded-xl border bg-surface md:min-h-72',
+          SORTABLE_CARD_CLASSES
+        )}
+      >
+        <header className="group/title flex min-h-14 items-center justify-between gap-2 px-4 pt-3 pb-2">
+          {isEditingSectionTitle ? (
+            <form action={handleChangeSectionTitle} className="flex-1">
               <Input
-                disabled={!retrospectiveData.allowMessages}
-                name="content"
-                className="border-0 p-2 text-sm focus:outline-none focus-visible:outline-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0"
-                placeholder="Share your thoughts..."
-                onChange={handleNewPostChange}
+                value={newSectionTitle}
+                className="h-8 bg-card font-semibold"
+                name="title"
+                aria-label="Column name"
+                onChange={(e) => setNewSectionTitle(e.target.value)}
+                onBlur={() => setIsEditingSectionTitle(false)}
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setIsEditingSectionTitle(false);
+                  }
+                }}
               />
-              <Button type="submit" size="sm" variant="secondary" className="h-8 p-1.5 text-xs">
-                <EnterIcon className="shrink-0" size={14} />
-              </Button>
             </form>
+          ) : (
+            <h2 className="flex min-w-0 items-center gap-2 font-heading text-sm font-semibold">
+              <span className="truncate">{optimisticTitle}</span>
+              <Badge variant="secondary" className="tabular-nums">
+                {visiblePosts.length}
+              </Badge>
+            </h2>
+          )}
+          {isCurrentUserAdmin && !isEditingSectionTitle && (
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/title:opacity-100 pointer-fine:focus-visible:opacity-100"
+                onClick={() => setIsEditingSectionTitle(true)}
+              >
+                <PencilIcon />
+                <span className="sr-only">Rename column</span>
+              </Button>
+              {/* The dragged column has no hover (pointer-events: none), so keep the grip shown. */}
+              <ColumnDragHandle
+                title={optimisticTitle}
+                className="text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/title:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:in-data-[dnd-dragging]:opacity-100"
+              />
+            </div>
+          )}
+        </header>
+        {description && <p className="px-4 pb-2 text-sm text-muted-foreground">{description}</p>}
 
-            {sortedPostsByVotes.map((post) => {
+        <form ref={postFormRef} action={handleSavePost} className="px-3">
+          <div className="flex items-center gap-1 rounded-lg border bg-card p-1 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-disabled:opacity-60">
+            <Input
+              disabled={!canPost}
+              name="content"
+              aria-label={`New post in ${optimisticTitle}`}
+              autoComplete="off"
+              className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0 disabled:opacity-100 dark:bg-transparent"
+              placeholder={canPost ? 'Share your thoughts...' : 'The host has paused new posts'}
+              onChange={handleNewPostChange}
+            />
+            <Button type="submit" size="icon-sm" variant="secondary" disabled={!canPost}>
+              <CornerDownLeftIcon />
+              <span className="sr-only">Add post</span>
+            </Button>
+          </div>
+        </form>
+
+        {visiblePosts.length === 0 ? (
+          <p className="m-3 flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No posts yet
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2 p-3">
+            {visiblePosts.map(({ post, text }) => {
+              const votes = post.votes.length;
               const hasVoted = post.votes.includes(currentUser.id);
-              const canVote = currentUser.id !== post.userId && retrospectiveData.allowVotes;
-              const canDetroyPost =
-                currentUser.id === post.userId && retrospectiveData.allowMessages;
-
-              const decryptedMessage = symmetricKey
-                ? decryptMessage(post.content, symmetricKey)
-                : null;
-
-              if (!decryptedMessage) {
-                return null;
-              }
+              const canVote = currentUser.id !== post.userId && allowVotes;
+              const canDestroyPost = currentUser.id === post.userId && canPost;
 
               return (
-                <Card key={post.id} className="group mx-2 my-2">
-                  <div className="flex items-center justify-between gap-2 p-2 text-sm">
-                    <p>{decryptedMessage}</p>
-                    <div className="flex items-center gap-2">
-                      <div className="mt-px text-xs">
-                        {post.votes.length !== 0 && `+${post.votes.length}`}
-                      </div>
-                      {canVote && (
-                        <Button
-                          variant="ghost"
-                          className={cn('invisible h-auto p-1.5 group-hover:visible', {
-                            'visible text-violet-500': hasVoted
-                          })}
-                          onClick={() => handlePostVoting(post.id, hasVoted)}
-                        >
-                          <VoteIcon className="shrink-0" />
-                        </Button>
-                      )}
-                      {canDetroyPost && (
-                        <Button
-                          variant="ghost"
-                          className="h-auto p-1.5"
-                          onClick={() => handleDestroyPost(post.id)}
-                        >
-                          <RemoveIcon className="shrink-0" />
-                        </Button>
-                      )}
-                    </div>
+                <li
+                  key={post.id}
+                  className="group/post flex items-start justify-between gap-3 rounded-lg border bg-card py-2 pr-2 pl-3 text-sm text-card-foreground shadow-xs"
+                >
+                  <p className="min-w-0 py-1 leading-relaxed wrap-break-word whitespace-pre-wrap">
+                    {text}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    {canVote ? (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        aria-pressed={hasVoted}
+                        className={cn(
+                          'h-7 text-muted-foreground tabular-nums',
+                          hasVoted &&
+                            'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15',
+                          !hasVoted &&
+                            votes === 0 &&
+                            'pointer-fine:opacity-0 pointer-fine:group-focus-within/post:opacity-100 pointer-fine:group-hover/post:opacity-100'
+                        )}
+                        onClick={() => handlePostVoting(post.id, hasVoted)}
+                      >
+                        <ThumbsUpIcon className={cn(hasVoted && 'fill-current')} />
+                        {votes > 0 && votes}
+                        <span className="sr-only">{hasVoted ? 'Remove your vote' : 'Vote'}</span>
+                      </Button>
+                    ) : (
+                      votes > 0 && (
+                        <span className="inline-flex h-7 items-center gap-1 px-2 text-xs font-medium text-muted-foreground tabular-nums">
+                          <ThumbsUpIcon className="size-3" />
+                          {votes}
+                          <span className="sr-only">votes</span>
+                        </span>
+                      )
+                    )}
+                    {canDestroyPost && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 pointer-fine:opacity-0 pointer-fine:group-focus-within/post:opacity-100 pointer-fine:group-hover/post:opacity-100"
+                        onClick={() => handleDestroyPost(post.id)}
+                      >
+                        <Trash2Icon />
+                        <span className="sr-only">Delete post</span>
+                      </Button>
+                    )}
                   </div>
-                </Card>
+                </li>
               );
             })}
-          </div>
-        </div>
-      </Card>
-      {isWriting && (
-        <div className="mb-2 mt-2 flex gap-1">
-          <WritingIcon className="text-gray-500" />
-          <span className="text-xs text-gray-500">Typing...</span>
-        </div>
-      )}
+          </ul>
+        )}
+      </section>
+      <p
+        aria-live="polite"
+        className={cn(
+          'mt-2 flex h-4 items-center gap-1.5 px-1 text-xs text-muted-foreground transition-opacity',
+          !isSomeoneElseTyping && 'opacity-0'
+        )}
+      >
+        {isSomeoneElseTyping && (
+          <>
+            <span className="flex gap-0.5" aria-hidden>
+              <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
+              <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
+              <span className="size-1 animate-bounce rounded-full bg-current" />
+            </span>
+            Typing...
+          </>
+        )}
+      </p>
     </div>
   );
-}
+});

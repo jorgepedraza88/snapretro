@@ -1,6 +1,4 @@
-'use client';
-
-import { redirect } from 'next/navigation';
+import { Navigate } from 'react-router';
 
 import { RetrospectiveData } from '@/types/Retro';
 import { ROUTES } from '@/constants/routes';
@@ -20,11 +18,11 @@ export function UserSessionWrapper({ data, children }: UserSessionWrapperProps) 
 
   // Handle redirects before rendering anything
   if (hasBeenDisconnected) {
-    redirect(ROUTES.DISCONNECTED);
+    return <Navigate to={ROUTES.DISCONNECTED} replace />;
   }
 
   if (hasRetroEnded && isGuestUser) {
-    redirect(ROUTES.NOT_FOUND);
+    return <Navigate to={ROUTES.NOT_FOUND} replace />;
   }
 
   // If there is no user session and the user is trying to access a retro meeting

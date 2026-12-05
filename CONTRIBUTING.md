@@ -1,4 +1,3 @@
-````markdown
 # Contributing to SnapRetro
 
 Thank you for considering contributing to this project! We welcome all kinds of contributions, including bug reports, feature requests, documentation improvements, and code contributions.
@@ -10,9 +9,9 @@ Thank you for considering contributing to this project! We welcome all kinds of 
 Click the **Fork** button at the top right of this repository and clone your fork locally:
 
 ```bash
-git clone https://github.com/jorgepedraza1988/snapretro.git
+git clone https://github.com/YOUR-USERNAME/snapretro.git
+cd snapretro
 ```
-````
 
 ### 2. Create a New Branch
 
@@ -52,7 +51,3 @@ Please open an issue using the **Issues** tab with a clear description, steps to
 ---
 
 Thank you for your help!
-
-```
-
-```

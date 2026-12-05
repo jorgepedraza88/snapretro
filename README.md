@@ -1,112 +1,119 @@
-# SnapRetro
+<h1 align="center">SnapRetro</h1>
 
-SnapRetro is a free tool to create and manage retrospective meetings. It is an alternative to Parabol and is built with Next.js, Supabase, and Tailwind CSS.
+<p align="center"><strong>Real-time retrospectives for agile teams</strong></p>
 
-## How to Install the Project Locally
+<p align="center">
+  Create a board, share a link, and turn team feedback into next steps.<br>
+  Free and open source. No account needed.
+</p>
 
-The project uses Supabase as the backend and database. To install it locally, follow these steps:
+<p align="center">
+  <a href="https://www.snapretro.app/"><strong>Open SnapRetro</strong></a> ·
+  <a href="#quick-start">Run locally</a> ·
+  <a href="#contributing">Contribute</a>
+</p>
 
-1. **Choose a Folder for Supabase**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/retrospective-dark.png">
+  <img src="docs/images/retrospective-light.png" alt="Example SnapRetro board with three columns, vote counts, a shared timer, and host controls." width="1200">
+</picture>
 
-   Select a folder where you will host Supabase.
+## Run a retrospective
 
-2. **Get the Code**
+1. **Start a board and share the link.** Teammates join with a display name. The host can add a
+   secret-word prompt when people join.
+2. **Collect feedback together.** Rename the columns to fit your session. See who's online, use a
+   shared countdown and optional chat, and vote on posts to decide what to discuss first.
+3. **Wrap up and share the outcome.** Close the session, then copy the Markdown recap or save it as
+   a PDF from the browser's print dialog. If you've configured OpenRouter, the recap can be an AI
+   summary.
 
-   Clone the Supabase repository:
+## Quick start
 
-   ```bash
-   git clone --depth 1 https://github.com/supabase/supabase
-   ```
+You'll need **Node.js 22.18 or newer**, **pnpm**, and a running **Docker** engine.
 
-3. **Copy Configuration Files**
-
-   After installation (this may take a few minutes), copy the following files into the `/supabase/docker` folder:
-
-   - `.env-copy-supabase`
-   - `docker-compose.yml`
-
-4. **Navigate to the Docker Folder**
-
-   Open your terminal and go to the docker folder:
-
-   ```bash
-   cd supabase/docker
-   ```
-
-5. **Copy the Fake Environment Variables**
-
-   Run the following command:
+1. Clone the repository and install dependencies, including the Supabase CLI.
 
    ```bash
-   cp .env-copy-supabase .env
+   git clone https://github.com/jorgepedraza88/snapretro.git
+   cd snapretro
+   pnpm install
    ```
 
-6. **Pull the Latest Docker Images**
-
-   Execute:
+2. Start the local Supabase stack. The first run downloads the Docker images and applies the
+   database migrations.
 
    ```bash
-   docker compose pull
+   pnpm db:start
    ```
 
-7. **Start the Services**
+3. Copy [`.env.development_copy`](.env.development_copy) to `.env`. Use the **Project URL** and
+   **Publishable key** printed by the CLI.
 
-   Before starting, ensure that no other instances are running on the required ports. Then, start the services in detached mode:
+   ```dotenv
+   VITE_SUPABASE_URL=http://127.0.0.1:54321
+   VITE_SUPABASE_ANON_KEY=your-local-publishable-key
+   ```
+
+   A legacy Supabase `anon` key also works. To retrieve these values later, run
+   `pnpm exec supabase status`. Supabase Studio is available at
+   [http://127.0.0.1:54323](http://127.0.0.1:54323).
+
+4. Start the web app and open [http://localhost:3000](http://localhost:3000).
 
    ```bash
-   docker compose up -d
+   pnpm dev:web
    ```
 
-   With these steps, your local environment with Supabase is ready.
+### Optional AI summaries
 
-8. **Access the Supabase Dashboard**
+Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env`. The template uses
+`google/gemini-2.5-flash-lite` as the model ID. Run `pnpm dev` to start Vite and the Next.js summary
+API together. When ending a retrospective, enable **Generate Summary with AI** to use it.
 
-   - Visit: [http://localhost:8000](http://localhost:8000)
-   - Login using the following credentials:
-     - **User:** supabase
-     - **Password:** password
+The browser encrypts board posts before saving them. The session key lives in participants'
+browser memory, so copy or export the recap before everyone leaves. When AI summarization is enabled
+for a session, the summary API decrypts the posts and sends their contents to OpenRouter.
 
-   From the dashboard, you can manage your database and other Supabase functionalities. For more details, visit the [Supabase Documentation](https://supabase.com/docs).
+## Development
 
-## Cloning SnapRetro and Setting Up the Next.js Project
+| Command                     | What it does                                                                     |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm typecheck`            | Check the SPA's TypeScript types.                                                |
+| `pnpm build`                | Type-check and build the SPA into `dist/`.                                       |
+| `pnpm test:db`              | Apply the migrations and test the database API with PGlite. Runs without Docker. |
+| `pnpm exec playwright test` | Run browser tests with the app and Supabase already running.                     |
+| `pnpm db:reset`             | Recreate the local database from migrations, clearing existing local data.       |
 
-1. **Clone this Repository**
+Before your first Playwright run, install its browsers with `pnpm exec playwright install`.
 
-   Clone the SnapRetro repository to your local machine.
+### Architecture
 
-   **Important:**
-   When installing dependencies, you need to add the following due some issues with shadcn and React 19
+- **Web app** · A React and TypeScript SPA built with Vite, React Router, Tailwind CSS, and shadcn/ui.
+- **Database and collaboration** · Supabase serves the data API through Postgres functions and
+  synchronizes sessions through Realtime. The schema and API live in
+  [`supabase/migrations/`](supabase/migrations/).
+- **AI summaries** · An optional [Next.js API route](src/app/api/summarize/route.ts) calls OpenRouter
+  using server-side credentials.
 
-   ```bash
-    pnpm install
-   ```
+### Self-hosting
 
-2. **Run Prisma Migration**
-
-To copy the schema to the Supabase database, run:
+Follow the [Supabase Docker guide](https://supabase.com/docs/guides/self-hosting/docker) to run your
+own Supabase instance. Apply SnapRetro's migrations from the repository root.
 
 ```bash
-pnpm run migrate:development --name init
+pnpm exec supabase db push --db-url "<postgres-connection-string>"
 ```
 
-Wait until the schema is created in the database.
+Set the instance's API URL and public client key in the `VITE_SUPABASE_*` variables before building.
+Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work. To offer AI
+summaries, also serve the Next.js API and route `/api/summarize` to it.
 
-3. **Start the Project**
+## Contributing
 
-   Finally, start the project with:
+See the [contribution guide](CONTRIBUTING.md) to open a pull request, or
+[open an issue](https://github.com/jorgepedraza88/snapretro/issues) to report a bug or suggest a feature.
 
-   ```bash
-   pnpm run dev
-   ```
+## License
 
-## Project Status
-
-This project is still a Work in Progress (WIP). The following changes are planned for future updates:
-
-- **Complete Dark Mode Implementation**: Clean up CSS classes added by shadcn and handle dark mode manually with `dark:` classes
-- **Add More E2E Tests**: Improve test coverage with additional end-to-end tests
-- **Code Cleanup**: Review and refactor components where possible to improve code quality
-- **Complete Homepage**: Add documentation, GIFs, and information about data usage
-- **Improve ESLint Rules**: Enhance code consistency with better linting rules
-- **Enhance Typing Indicator**: Improve the behavior of the "Typing..." indicator during text entry
-- **Additional Export Options**: Enable more ways to export retrospective data
+SnapRetro is open source under the [MIT License](LICENSE).

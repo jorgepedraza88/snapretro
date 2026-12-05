@@ -1,0 +1,11 @@
+{
+  // TEMPORARY (until phase 3): only used by the Next.js server that still hosts the AI summary
+  // endpoint (src/app/api/summarize). Delete together with next.config.ts and src/app/api when
+  // the summary moves to a Supabase Edge Function.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["next-env.d.ts", "src/app/api", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}

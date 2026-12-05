@@ -1,88 +1,23 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { DateTime } from 'luxon';
+import { generateText } from 'ai';
 import { NextResponse } from 'next/server';
 
-import { RetrospectiveData } from '@/types/Retro';
-import { decryptMessage } from '@/app/cryptoClient';
-
-const geminiCache = new Map<string, string>();
-
-interface RequestObject {
-  data: RetrospectiveData;
-  participants: string[];
-  symmetricKey: string;
-}
-
-interface FormatBodyForSummaryParams {
-  data: RetrospectiveData;
-  participants: string[];
-  symmetricKey: string | null;
-}
-
-function checkGeminiCache(cacheKey: string) {
-  if (geminiCache.has(cacheKey)) {
-    return NextResponse.json({
-      summary: geminiCache.get(cacheKey),
-      cached: true
-    });
-  }
-}
-
-function formatBodyForSummary({ data, participants, symmetricKey }: FormatBodyForSummaryParams) {
-  if (!symmetricKey) {
-    return NextResponse.json({ error: 'Missing encryption key' }, { status: 400 });
-  }
-
-  const { sections, adminName, date } = data;
-
-  const decryptedPostsSections = sections.map((section) => {
-    const newPosts = section.posts.map((post) => {
-      const decryptedPostContent = decryptMessage(post.content, symmetricKey);
-      return { ...post, content: decryptedPostContent };
-    });
-    return { ...section, posts: newPosts };
-  });
-
-  return {
-    adminName: adminName,
-    date: DateTime.fromJSDate(new Date(date)).toFormat('MM/dd/yyyy'),
-    sections: decryptedPostsSections,
-    participants
-  };
-}
+import {
+  formatSummaryInput,
+  getSummaryModel,
+  logSummaryError,
+  SUMMARY_ERROR_MESSAGE,
+  type SummaryRequest
+} from '../summary';
 
 export async function POST(request: Request) {
   try {
-    const { data, participants } = (await request.json()) as RequestObject;
-
-    const cacheKey = data.id;
-    checkGeminiCache(cacheKey);
-
-    const geminiAPIKey = process.env.GEMINI_API_KEY;
-    if (!geminiAPIKey) {
-      throw new Error('Missing GEMINI_API_KEY');
+    const symmetricKey = request.headers.get('x-encrypted-key');
+    if (!symmetricKey) {
+      return NextResponse.json({ error: 'Missing encryption key' }, { status: 400 });
     }
 
-    const genAI = new GoogleGenerativeAI(geminiAPIKey);
-
-    const symmetricKey = request.headers.get('x-encrypted-key');
-
-    const formattedBody = formatBodyForSummary({
-      data,
-      participants,
-      symmetricKey
-    });
-
-    const generationConfig = {
-      temperature: 0.9,
-      responseMimeType: 'text/plain'
-    };
-
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-1.5-flash',
-      systemInstruction: 'casual tone, natural output in a well formatted text',
-      generationConfig
-    });
+    const body = (await request.json()) as SummaryRequest;
+    const formattedBody = formatSummaryInput(body, symmetricKey);
 
     const prompt = `Generate a structured summary in Markdown format for the following information:
 
@@ -114,25 +49,17 @@ SummaryJSON:
 ${JSON.stringify(formattedBody)}
 `;
 
-    const finalResponse = await model.generateContent(prompt);
-
-    const finalData = finalResponse.response;
-    const finalSummary = finalData.text();
-
-    // Cache result
-    geminiCache.set(cacheKey, finalSummary);
-
-    return NextResponse.json({
-      summary: finalSummary,
-      cached: false
+    const { text } = await generateText({
+      model: getSummaryModel(),
+      system: 'casual tone, natural output in a well formatted text',
+      prompt,
+      temperature: 0.9,
+      abortSignal: request.signal
     });
+
+    return NextResponse.json({ summary: text, cached: false });
   } catch (error) {
-    if (error instanceof Error) {
-      return NextResponse.json(
-        { error: 'An error ocurred proccessing the summary with Gemini, please try again later' },
-        { status: 500 }
-      );
-    }
-    return NextResponse.json({ error: 'An unknown error occurred' }, { status: 500 });
+    logSummaryError(error);
+    return NextResponse.json({ error: SUMMARY_ERROR_MESSAGE }, { status: 500 });
   }
 }

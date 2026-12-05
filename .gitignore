@@ -20,6 +20,7 @@
 
 # production
 /build
+/dist
 
 # misc
 .DS_Store
@@ -33,6 +34,7 @@ yarn-error.log*
 # env files (can opt-in for commiting if needed)
 .env.production
 .env.development
+.env*.local
 
 # vercel
 .vercel
@@ -50,4 +52,3 @@ node_modules/
 
 .env
 
-/src/generated/prisma

@@ -1,57 +1,24 @@
-import { google } from '@ai-sdk/google';
-import { generateText } from 'ai';
-import { DateTime } from 'luxon';
+import { streamText } from 'ai';
 import { NextResponse } from 'next/server';
 
-import { RetrospectiveData } from '@/types/Retro';
-import { decryptMessage } from '@/app/cryptoClient';
-
-interface RequestObject {
-  data: RetrospectiveData;
-  participants: string[];
-  symmetricKey: string;
-}
-
-interface FormatBodyForSummaryParams {
-  data: RetrospectiveData;
-  participants: string[];
-  symmetricKey: string | null;
-}
-
-function formatBodyForSummary({ data, participants, symmetricKey }: FormatBodyForSummaryParams) {
-  if (!symmetricKey) {
-    return NextResponse.json({ error: 'Missing encryption key' }, { status: 400 });
-  }
-
-  const { sections, adminName, date } = data;
-
-  const decryptedPostsSections = sections.map((section) => {
-    const newPosts = section.posts.map((post) => {
-      const decryptedPostContent = decryptMessage(post.content, symmetricKey);
-      return { ...post, content: decryptedPostContent };
-    });
-    return { ...section, posts: newPosts };
-  });
-
-  return {
-    adminName: adminName,
-    date: DateTime.fromJSDate(new Date(date)).toFormat('MM/dd/yyyy'),
-    sections: decryptedPostsSections,
-    participants
-  };
-}
+import {
+  formatSummaryInput,
+  getSummaryModel,
+  logSummaryError,
+  SUMMARY_ERROR_MESSAGE,
+  type SummaryRequest
+} from '../summary';
 
 export async function POST(request: Request) {
   try {
-    const { data, participants } = (await request.json()) as RequestObject;
-
     const symmetricKey = request.headers.get('x-encrypted-key');
 
-    const formattedBody = formatBodyForSummary({
-      data,
-      participants,
-      symmetricKey
-    });
+    if (!symmetricKey) {
+      return NextResponse.json({ error: 'Missing encryption key' }, { status: 400 });
+    }
+
+    const body = (await request.json()) as SummaryRequest;
+    const formattedBody = formatSummaryInput(body, symmetricKey);
 
     const systemPrompt = `You are a retrospective meeting summarizer. Your task is to generate clear, concise summaries in Markdown format with a casual, natural tone.
 
@@ -86,24 +53,21 @@ The summary must follow this exact structure:
 * DO NOT use the word "summary" in the content
 * Focus on the actual content and insights, not metadata`;
 
-    const { text: finalSummary } = await generateText({
-      model: google('gemini-2.5-flash-lite'),
+    const result = streamText({
+      model: getSummaryModel(),
       system: systemPrompt,
       prompt: `Generate a structured summary for the following retrospective meeting data:\n\n${JSON.stringify(formattedBody, null, 2)}`,
-      temperature: 0.7
+      temperature: 0.7,
+      abortSignal: request.signal,
+      onError: ({ error }) => logSummaryError(error)
     });
 
-    return NextResponse.json({
-      summary: finalSummary
+    return result.toUIMessageStreamResponse({
+      sendReasoning: false,
+      onError: () => SUMMARY_ERROR_MESSAGE
     });
   } catch (error) {
-    if (error instanceof Error) {
-      console.log(error);
-      return NextResponse.json(
-        { error: 'An error ocurred proccessing the summary with Gemini, please try again later' },
-        { status: 500 }
-      );
-    }
-    return NextResponse.json({ error: 'An unknown error occurred' }, { status: 500 });
+    logSummaryError(error);
+    return NextResponse.json({ error: SUMMARY_ERROR_MESSAGE }, { status: 500 });
   }
 }
