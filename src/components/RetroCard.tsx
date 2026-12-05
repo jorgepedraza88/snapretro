@@ -1,9 +1,9 @@
-import { startTransition, useOptimistic, useRef, useState } from 'react';
+import { memo, startTransition, useOptimistic, useRef, useState } from 'react';
 import { CornerDownLeftIcon, PencilIcon, ThumbsUpIcon, Trash2Icon } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useShallow } from 'zustand/shallow';
 
-import { RetrospectiveData, RetrospectiveSection } from '@/types/Retro';
+import { RetrospectiveSection } from '@/types/Retro';
 import {
   useCreatePostMutation,
   useDeletePostMutation
@@ -15,6 +15,7 @@ import { encryptMessage, tryDecryptMessage } from '@/lib/cryptoClient';
 import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { useTypingStore } from '@/stores/useTypingStore';
+import { ColumnDragHandle, SORTABLE_CARD_CLASSES } from './SortableColumn';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -23,13 +24,23 @@ import { Input } from './ui/input';
 const TYPING_BROADCAST_INTERVAL_MS = 2000;
 
 interface RetroCardProps {
-  title: string;
   description?: string;
   section: RetrospectiveSection;
-  retrospectiveData: RetrospectiveData;
+  allowMessages: boolean;
+  allowVotes: boolean;
 }
 
-export function RetroCard({ title, description, section, retrospectiveData }: RetroCardProps) {
+/**
+ * One column of the board. Memoized with primitive props: reordering the columns, or a refetch
+ * that leaves this section untouched (React Query keeps its object), does not re-render it, so its
+ * posts are not decrypted again.
+ */
+export const RetroCard = memo(function RetroCard({
+  description,
+  section,
+  allowMessages,
+  allowVotes
+}: RetroCardProps) {
   const { currentUser, adminId, symmetricKey } = usePresenceStore(
     useShallow((state) => ({
       symmetricKey: state.symmetricKey,
@@ -52,7 +63,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
   const updateSectionTitleMutation = useUpdateSectionTitleMutation();
 
   const [isEditingSectionTitle, setIsEditingSectionTitle] = useState(false);
-  const [newSectionTitle, setNewSectionTitle] = useState(title);
+  const [newSectionTitle, setNewSectionTitle] = useState(section.title);
 
   const [optimisticTitle, addOptimisticTitle] = useOptimistic(section.title);
   const [optimisticPosts, addOptimisticPosts] = useOptimistic(section.posts);
@@ -194,11 +205,16 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
     }
   };
 
-  const canPost = retrospectiveData.allowMessages;
+  const canPost = allowMessages;
 
   return (
-    <div className="flex flex-col">
-      <section className="flex flex-1 flex-col rounded-xl border bg-surface md:min-h-72">
+    <div className="flex flex-1 flex-col">
+      <section
+        className={cn(
+          'flex flex-1 flex-col rounded-xl border bg-surface md:min-h-72',
+          SORTABLE_CARD_CLASSES
+        )}
+      >
         <header className="group/title flex min-h-14 items-center justify-between gap-2 px-4 pt-3 pb-2">
           {isEditingSectionTitle ? (
             <form action={handleChangeSectionTitle} className="flex-1">
@@ -226,15 +242,22 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
             </h2>
           )}
           {isCurrentUserAdmin && !isEditingSectionTitle && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className="text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/title:opacity-100 pointer-fine:focus-visible:opacity-100"
-              onClick={() => setIsEditingSectionTitle(true)}
-            >
-              <PencilIcon />
-              <span className="sr-only">Rename column</span>
-            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/title:opacity-100 pointer-fine:focus-visible:opacity-100"
+                onClick={() => setIsEditingSectionTitle(true)}
+              >
+                <PencilIcon />
+                <span className="sr-only">Rename column</span>
+              </Button>
+              {/* The dragged column has no hover (pointer-events: none), so keep the grip shown. */}
+              <ColumnDragHandle
+                title={optimisticTitle}
+                className="text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/title:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:in-data-[dnd-dragging]:opacity-100"
+              />
+            </div>
           )}
         </header>
         {description && <p className="px-4 pb-2 text-sm text-muted-foreground">{description}</p>}
@@ -266,7 +289,7 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
             {visiblePosts.map(({ post, text }) => {
               const votes = post.votes.length;
               const hasVoted = post.votes.includes(currentUser.id);
-              const canVote = currentUser.id !== post.userId && retrospectiveData.allowVotes;
+              const canVote = currentUser.id !== post.userId && allowVotes;
               const canDestroyPost = currentUser.id === post.userId && canPost;
 
               return (
@@ -344,4 +367,4 @@ export function RetroCard({ title, description, section, retrospectiveData }: Re
       </p>
     </div>
   );
-}
+});

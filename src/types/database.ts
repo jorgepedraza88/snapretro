@@ -51,6 +51,10 @@ export type Database = {
         Args: { p_retrospective_id: string; p_section_id: string; p_name: string };
         Returns: undefined;
       };
+      reorder_sections: {
+        Args: { p_retrospective_id: string; p_section_ids: string[] };
+        Returns: undefined;
+      };
       create_post: {
         Args: {
           p_retrospective_id: string;
