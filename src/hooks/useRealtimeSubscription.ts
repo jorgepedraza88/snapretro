@@ -52,6 +52,7 @@ export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) =>
 
   useEffect(() => {
     usePresenceStore.getState().enterRetrospective(retrospectiveId);
+    useRetroSummaryStore.getState().enterRetrospective(retrospectiveId);
   }, [retrospectiveId]);
 
   // The database decides who hosts; a host change is saved there and then refetched.
