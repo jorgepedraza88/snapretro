@@ -64,7 +64,7 @@ export function EndRetroDialog() {
               Generate Summary with AI
             </Label>
             <p className="text-sm text-muted-foreground">
-              Google Gemini summarizes the posts, starting with the most voted.
+              Gemini via OpenRouter summarizes the most-voted posts first.
             </p>
           </div>
           <Switch id="summary-ai" checked={useSummaryAI} onCheckedChange={setUseSummaryAI} />

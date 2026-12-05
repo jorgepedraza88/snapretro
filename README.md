@@ -29,10 +29,12 @@ Requirements: Node.js 22.18 or newer, pnpm, and Docker (the local Supabase stack
    ```bash
    VITE_SUPABASE_URL=http://127.0.0.1:54321
    VITE_SUPABASE_ANON_KEY=<Publishable key printed by pnpm db:start>
-   GOOGLE_GENERATIVE_AI_API_KEY=<only needed for AI summaries>
+   OPENROUTER_API_KEY=<only needed for AI summaries>
+   OPENROUTER_MODEL=google/gemini-2.5-flash-lite
    ```
 
    `VITE_SUPABASE_ANON_KEY` accepts a Publishable key (`sb_publishable_...`) or a legacy anon key.
+   AI summaries use Gemini through OpenRouter. Set `OPENROUTER_API_KEY` and use the OpenRouter model ID in `OPENROUTER_MODEL`. Both variables are read by the Next.js API server.
 
 4. **Start the app**
 

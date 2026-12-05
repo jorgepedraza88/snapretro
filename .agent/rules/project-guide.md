@@ -48,7 +48,7 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 - **State Management**: Zustand
 - **UI Components**: shadcn/ui (Radix UI + Tailwind CSS 3)
 - **Encryption**: TweetNaCl (XSalsa20-Poly1305 `secretbox`)
-- **AI**: Google Gemini (via Vercel AI SDK) for retrospective summaries
+- **AI**: Google Gemini through OpenRouter (via Vercel AI SDK) for retrospective summaries
 
 ### Project Structure
 ```
@@ -157,11 +157,11 @@ Main stores:
 
 #### AI Summary Generation
 - Endpoint: `POST /api/summarize` (temporary Next.js route handler)
-- Uses Vercel AI SDK with Google Gemini (gemini-2.5-flash-lite)
+- Uses Vercel AI SDK with OpenRouter. The server reads `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 - Decrypts all posts server-side using symmetric key from request headers
 - Generates markdown summary prioritizing posts by vote count
 - Only admin can trigger summary generation
-- Legacy endpoint (`/api/summarize-legacy`) uses older Google Generative AI SDK
+- Legacy endpoint (`/api/summarize-legacy`) uses the same OpenRouter configuration and returns JSON.
 
 ### Local Development Setup
 
@@ -174,7 +174,8 @@ Main stores:
    ```
    VITE_SUPABASE_URL=http://127.0.0.1:54321
    VITE_SUPABASE_ANON_KEY=<Publishable key (sb_publishable_...) or legacy anon key>
-   GOOGLE_GENERATIVE_AI_API_KEY=<your_key>
+   OPENROUTER_API_KEY=<your_key>
+   OPENROUTER_MODEL=google/gemini-2.5-flash-lite
    ```
    `VITE_*` variables are inlined at build time: they must be set when running `pnpm build`.
 4. `pnpm dev`
