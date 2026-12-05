@@ -25,6 +25,8 @@
   },
   "dependencies": {
     "@ai-sdk/react": "2.0.115",
+    "@dnd-kit/dom": "0.5.3",
+    "@dnd-kit/react": "0.5.3",
     "@fontsource-variable/geist": "^5.3.0",
     "@hookform/error-message": "^2.0.1",
     "@openrouter/ai-sdk-provider": "1.5.4",

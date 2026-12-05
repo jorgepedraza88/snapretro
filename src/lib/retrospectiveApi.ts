@@ -91,6 +91,24 @@ export async function updateSectionName({
     .throwOnError();
 }
 
+export interface ReorderSectionsParams {
+  retrospectiveId: string;
+  /** Every section of the retrospective, once each, in the new order. */
+  sectionIds: string[];
+}
+
+export async function reorderSections({
+  retrospectiveId,
+  sectionIds
+}: ReorderSectionsParams): Promise<void> {
+  await supabase
+    .rpc('reorder_sections', {
+      p_retrospective_id: retrospectiveId,
+      p_section_ids: sectionIds
+    })
+    .throwOnError();
+}
+
 export interface CreatePostParams {
   retrospectiveId: string;
   sectionId: string;
