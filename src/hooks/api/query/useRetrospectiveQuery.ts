@@ -34,11 +34,17 @@ function mapToRetrospectiveData(record: RetrospectiveRecord): RetrospectiveData 
       id: section.id,
       title: section.name,
       retrospectiveId: section.retrospective_id,
+      categories: section.categories.map((category) => ({
+        id: category.id,
+        name: category.name
+      })),
       posts: section.posts.map((post) => ({
         id: post.id,
         userId: post.user_id,
         content: post.content,
-        votes: post.votes
+        votes: post.votes,
+        categoryId: post.category_id,
+        duplicateOf: post.duplicate_of
       }))
     }))
   };

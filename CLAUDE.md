@@ -10,13 +10,13 @@ SnapRetro is a free, real-time retrospective meeting tool built as a React SPA (
 The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase:
 1. **Phase 1 (done)**: UI runs on Vite + React Router.
 2. **Phase 2 (done)**: data goes straight to Supabase through SQL functions (RPC). Prisma, axios and the Next.js CRUD routes are gone.
-3. **Phase 3**: AI summary moves to a Supabase Edge Function, decrypting posts in the browser. Then remove Next.js (`src/app/api`, `next.config.ts`, `tsconfig.next.json`, the `/api` proxy and `dev:api`).
+3. **Phase 3**: AI summary and card sorting move to Supabase Edge Functions, decrypting posts in the browser (card sorting already does). Then remove Next.js (`src/app/api`, `next.config.ts`, `tsconfig.next.json`, the `/api` proxy and `dev:api`).
 4. **Phase 4 (optional)**: Supabase anonymous auth + strict RLS (real admin checks, secret word verified in the database, private realtime channels).
 
 ## Development Commands
 
 ### Core Commands
-- `pnpm run dev` - Start the SPA at http://localhost:3000 (Vite) and the temporary AI summary endpoint at http://localhost:3001 (Next.js). Vite proxies `/api` to it.
+- `pnpm run dev` - Start the SPA at http://localhost:3000 (Vite) and the temporary AI endpoints (summary, card sorting) at http://localhost:3001 (Next.js). Vite proxies `/api` to it.
 - `pnpm run dev:web` / `pnpm run dev:api` - Start only one of them
 - `pnpm run build` - Type-check and build the SPA into `dist/`
 - `pnpm run preview` - Serve the production build at http://localhost:3000
@@ -31,7 +31,8 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 
 ### Testing
 - `pnpm test:db` - Database API tests (`tests/db`): run the real migrations in PGlite (Postgres in WASM, no Docker) and call the functions as the `anon` role
-- `npx playwright test` - Run all E2E tests (expects the app on http://localhost:3000; ignores `tests/db`)
+- `pnpm test:unit` - Unit tests of pure modules (`tests/unit`, `node --test`; import sources with their `.ts` extension and keep those modules free of runtime `@/` imports)
+- `npx playwright test` - Run all E2E tests (expects the app on http://localhost:3000; ignores `tests/db` and `tests/unit`)
 - `npx playwright test --ui` - Run tests in UI mode
 - `npx playwright show-report` - Show test report
 - `pnpm check:contrast` - WCAG AA contrast check of the theme tokens in `src/globals.css` (light and dark). Run it after changing a color.
@@ -41,17 +42,17 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 ### Tech Stack
 - **Frontend**: Vite 8 + React 19 SPA, React Router 7 (data mode, `createBrowserRouter`)
 - **Data fetching**: TanStack Query (React Query) over `supabase-js` RPC calls
-- **Backend**: Supabase — Postgres functions as the data API, Realtime for presence/broadcast; a temporary Next.js 16 route handler for the AI summary
+- **Backend**: Supabase — Postgres functions as the data API, Realtime for presence/broadcast; temporary Next.js 16 route handlers for the AI features
 - **Database**: PostgreSQL, schema and API defined by SQL migrations in `supabase/migrations`
 - **State Management**: Zustand
 - **UI Components**: shadcn/ui, style `radix-vega` (unified `radix-ui` package) + Tailwind CSS 4 (`@tailwindcss/vite`, no `tailwind.config`), lucide icons, sonner toasts, Geist font, `@dnd-kit/react` (column reordering)
 - **Encryption**: TweetNaCl (XSalsa20-Poly1305 `secretbox`)
-- **AI**: Google Gemini through OpenRouter (via Vercel AI SDK) for retrospective summaries
+- **AI**: Google Gemini through OpenRouter (via Vercel AI SDK, `zod` schemas) for retrospective summaries and card sorting
 
 ### Project Structure
 ```
 index.html                     # SPA entry (title, meta, #root, inline script that applies the theme before paint)
-vite.config.ts                 # Vite config: React + Tailwind plugins, @ alias, port 3000, /api proxy (AI summary only)
+vite.config.ts                 # Vite config: React + Tailwind plugins, @ alias, port 3000, /api proxy (AI endpoints only)
 components.json                # shadcn/ui config (style radix-vega, CSS variables)
 scripts/check-contrast.ts      # WCAG check of the theme tokens (pnpm check:contrast)
 supabase/
@@ -59,6 +60,7 @@ supabase/
 └── migrations/                # Schema + RPC data API (SQL)
 tests/
 ├── db/                        # Database API tests (node:test + PGlite)
+├── unit/                      # Unit tests of pure modules (node:test)
 └── *.spec.ts                  # Playwright E2E tests
 src/
 ├── main.tsx                   # Mounts providers + RouterProvider
@@ -71,7 +73,7 @@ src/
 │   ├── retro/                 # /retro/:id page, layout and components
 │   ├── DisconnectedPage.tsx
 │   └── NotFoundPage.tsx       # Also the catch-all (*) route
-├── app/api/summarize*/        # TEMPORARY Next.js route handlers (AI summary, until phase 3)
+├── app/api/                   # TEMPORARY Next.js route handlers (until phase 3): summarize*/, categorize/, ai.ts (OpenRouter model)
 ├── components/                # React components
 │   └── ui/                    # shadcn/ui components (add more with `pnpm shadcn add <name>`)
 ├── hooks/
@@ -90,14 +92,16 @@ src/
     ├── cryptoClient.ts        # Encryption/decryption utilities
     ├── realtimeChannel.ts     # createRealtimeChannel(): safe supabase.channel() for components
     ├── retroUtils.ts          # Timer formatting, markdown export, print dialog
+    ├── categorization.ts      # Card sorting: AI answer -> categories to save, and grouping for display
     └── utils.ts               # cn() helper
 ```
 
 ### Database Schema
-Three tables in `public` (originally created by Prisma; `supabase/migrations/*_baseline_schema.sql` reproduces them and is a no-op where they exist):
+Tables in `public` (the first three were created by Prisma; `supabase/migrations/*_baseline_schema.sql` reproduces them and is a no-op where they exist):
 - **retrospectives**: `name`, `admin_id`, `status` ('active' | 'ended'), `settings` JSON (timer, enableChat, enablePassword, allowVotes, allowMessages), `secret_word`, `created_at`/`end_date` (timestamptz)
 - **retrospective_sections**: columns of a retro, `name`, `sort_order`
-- **retrospective_posts**: encrypted `content`, `user_id`, `votes` (text[] of user ids), `created_at`
+- **retrospective_posts**: encrypted `content`, `user_id`, `votes` (text[] of user ids), `created_at`, `category_id` and `duplicate_of` (card sorting, both nullable, `ON DELETE SET NULL`)
+- **retrospective_categories**: topics the AI card sorting grouped a section's posts under: `section_id`, encrypted `name`, `sort_order`
 
 Ids are text UUIDs generated by the database. Legacy CamelCase tables from the old Prisma schema may still exist in production; nothing reads them.
 
@@ -111,7 +115,7 @@ Ids are text UUIDs generated by the database. Legacy CamelCase tables from the o
 
 #### Data layer (Supabase RPC)
 - Clients use the public anon key, so the tables are closed to them: RLS is enabled with no policies and table privileges are revoked from `anon`/`authenticated`. Otherwise anyone could list every retrospective.
-- The data API is a set of `SECURITY DEFINER` functions in `public` (`create_retrospective`, `get_retrospective`, `set_retrospective_admin`, `end_retrospective`, `update_retrospective_settings`, `update_section_name`, `reorder_sections`, `create_post`, `delete_post`, `add_vote`, `remove_vote`). Knowing a retrospective id is the capability, as with a shared link. Helpers live in the non-exposed `private` schema.
+- The data API is a set of `SECURITY DEFINER` functions in `public` (`create_retrospective`, `get_retrospective`, `set_retrospective_admin`, `end_retrospective`, `update_retrospective_settings`, `update_section_name`, `reorder_sections`, `save_post_categories`, `create_post`, `delete_post`, `add_vote`, `remove_vote`). Knowing a retrospective id is the capability, as with a shared link. Helpers live in the non-exposed `private` schema.
 - The functions validate input and state: posts/sections must belong to the given retro, writes require an active retro, `allowMessages`/`allowVotes` are enforced, votes are atomic and idempotent, column names and `enablePassword` are derived in SQL.
 - There is no identity yet: `admin_id`/`user_id` are client-generated and `get_retrospective` returns `secret_word` for the client-side join check. Phase 4 fixes this.
 - Frontend: `src/lib/retrospectiveApi.ts` wraps each function (`supabase.rpc(...).throwOnError()`), React Query hooks in `src/hooks/api/` call it, and `useRetrospectiveQuery` maps the snake_case record to the camelCase `RetrospectiveData`.
@@ -145,6 +149,12 @@ Data changes are not streamed from the database: after a mutation the client bro
 - dnd-kit moves the column's DOM node while dragging, so `onDragEnd` must update React state right away. Participants' columns are not attached to dnd-kit: its accessibility plugin would make them focusable "draggables" even when disabled.
 - `KeepFocusOnReorder` gives the focus back to a participant whose column moved while they were typing (moving a DOM node drops its focus).
 
+#### Card sorting (host only, AI)
+- The host's **Sort** button (`SortCardsPopover` in the host controls) runs `useSortCards`: it decrypts each column's readable posts in the browser and sends only their text, column by column, to `POST /api/categorize` (no ids, authors, votes or key). The route asks the model (`generateObject` + zod schema), once per column, for the groups of duplicates and the categories, as card numbers.
+- `src/lib/categorization.ts` (pure, unit-tested) distrusts the answer: `buildColumnCategories()` keeps every card in exactly one category ("Other" for the ones left out), merges same-name categories, stacks each group of duplicates under its most-voted card (in that card's category) and orders categories by size. The names are encrypted before `save_post_categories` stores them.
+- `save_post_categories` replaces the retro's categories atomically (an empty list ungroups) and only puts a post in a category of its own section: **sorting never moves a post to another column**. Unknown ids (deleted meanwhile) are skipped; posts added later have no category.
+- `RetroCard` shows a column grouped only once it has categories: `groupColumnPosts()` builds the groups ("Added after sorting" first, then the categories in order) and the stacks (sorted by unique voters); `RetroPost`/`PostGroup` render them, duplicates collapsed under "N similar".
+
 #### End-to-End Encryption
 All post content is encrypted client-side using TweetNaCl:
 1. **Key generation**: Admin generates symmetric key on retro creation
@@ -152,7 +162,7 @@ All post content is encrypted client-side using TweetNaCl:
 3. **Encryption/Decryption**: Posts encrypted before DB write, decrypted on read (`tryDecryptMessage()` in render, so a post encrypted with another key is hidden instead of crashing the page)
 4. **Utilities**: `src/lib/cryptoClient.ts` - `encryptMessage()`, `decryptMessage()`, `tryDecryptMessage()`, `generateSymmetricKey()`
 
-The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server except during AI summary generation (passed via headers). It lives only in memory: if everyone leaves or reloads, the posts can no longer be decrypted.
+The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server except during AI summary generation (passed via headers). It lives only in memory: if everyone leaves or reloads, the posts can no longer be decrypted. Card sorting sends the decrypted text of the posts instead of the key, and its category names are encrypted like posts.
 
 #### State Management (Zustand)
 Main stores:
@@ -164,7 +174,7 @@ Main stores:
 
 #### AI Summary Generation
 - Endpoint: `POST /api/summarize` (temporary Next.js route handler)
-- Uses Vercel AI SDK with OpenRouter. The server reads `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+- Uses Vercel AI SDK with OpenRouter (`getAiModel()` in `src/app/api/ai.ts`, shared with card sorting). The server reads `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 - Decrypts all posts server-side using symmetric key from request headers
 - Generates markdown summary prioritizing posts by vote count
 - Only admin can trigger summary generation

@@ -1,13 +1,8 @@
 import { streamText } from 'ai';
 import { NextResponse } from 'next/server';
 
-import {
-  formatSummaryInput,
-  getSummaryModel,
-  logSummaryError,
-  SUMMARY_ERROR_MESSAGE,
-  type SummaryRequest
-} from '../summary';
+import { getAiModel, logAiError } from '../ai';
+import { formatSummaryInput, SUMMARY_ERROR_MESSAGE, type SummaryRequest } from '../summary';
 
 export async function POST(request: Request) {
   try {
@@ -54,12 +49,12 @@ The summary must follow this exact structure:
 * Focus on the actual content and insights, not metadata`;
 
     const result = streamText({
-      model: getSummaryModel(),
+      model: getAiModel(),
       system: systemPrompt,
       prompt: `Generate a structured summary for the following retrospective meeting data:\n\n${JSON.stringify(formattedBody, null, 2)}`,
       temperature: 0.7,
       abortSignal: request.signal,
-      onError: ({ error }) => logSummaryError(error)
+      onError: ({ error }) => logAiError('AI summary', error)
     });
 
     return result.toUIMessageStreamResponse({
@@ -67,7 +62,7 @@ The summary must follow this exact structure:
       onError: () => SUMMARY_ERROR_MESSAGE
     });
   } catch (error) {
-    logSummaryError(error);
+    logAiError('AI summary', error);
     return NextResponse.json({ error: SUMMARY_ERROR_MESSAGE }, { status: 500 });
   }
 }
