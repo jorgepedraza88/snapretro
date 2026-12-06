@@ -1,5 +1,5 @@
 import { memo, startTransition, useOptimistic, useRef, useState } from 'react';
-import { CornerDownLeftIcon, PencilIcon, ThumbsUpIcon, Trash2Icon } from 'lucide-react';
+import { CornerDownLeftIcon, PencilIcon } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useShallow } from 'zustand/shallow';
 
@@ -11,10 +11,12 @@ import {
 import { useUpdateSectionTitleMutation } from '@/hooks/api/mutation/useSectionMutations';
 import { useAddVoteMutation, useRemoveVoteMutation } from '@/hooks/api/mutation/useVoteMutations';
 import { useRealtimeActions } from '@/hooks/useRealtimeActions';
+import { groupColumnPosts } from '@/lib/categorization';
 import { encryptMessage, tryDecryptMessage } from '@/lib/cryptoClient';
 import { cn } from '@/lib/utils';
 import { usePresenceStore } from '@/stores/usePresenceStore';
 import { useTypingStore } from '@/stores/useTypingStore';
+import { PostGroup, RetroPost, type PostActions, type VisiblePost } from './RetroPost';
 import { ColumnDragHandle, SORTABLE_CARD_CLASSES } from './SortableColumn';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -22,6 +24,9 @@ import { Input } from './ui/input';
 
 /** While typing, the `writing` broadcast is renewed at most this often (receivers expire it). */
 const TYPING_BROADCAST_INTERVAL_MS = 2000;
+
+/** Heading of the posts added to a sorted column after the last sort. */
+const UNSORTED_GROUP_TITLE = 'Added after sorting';
 
 interface RetroCardProps {
   description?: string;
@@ -71,14 +76,26 @@ export const RetroCard = memo(function RetroCard({
   const retrospectiveId = section.retrospectiveId;
   const isCurrentUserAdmin = adminId === currentUser.id;
 
-  // Copy before sorting: these arrays come from the query cache.
-  const sortedPostsByVotes = [...optimisticPosts].sort((a, b) => b.votes.length - a.votes.length);
-
-  // Posts encrypted with another key cannot be read and are hidden.
-  const visiblePosts = sortedPostsByVotes.flatMap((post) => {
+  // Posts encrypted with another key cannot be read and are hidden. Oldest first.
+  const visiblePosts: VisiblePost[] = optimisticPosts.flatMap((post) => {
     const text = symmetricKey ? tryDecryptMessage(post.content, symmetricKey) : null;
     return text ? [{ post, text }] : [];
   });
+
+  // Once the host sorts the cards, the column shows them by category (see categorization.ts).
+  const groups =
+    section.categories.length > 0
+      ? groupColumnPosts(
+          visiblePosts,
+          section.categories.map((category) => ({
+            id: category.id,
+            name: (symmetricKey && tryDecryptMessage(category.name, symmetricKey)) || 'Untitled'
+          }))
+        )
+      : null;
+
+  // Most voted first. Array.prototype.sort is stable, so ties keep the creation order.
+  const postsByVotes = [...visiblePosts].sort((a, b) => b.post.votes.length - a.post.votes.length);
 
   const stopTypingBroadcast = () => {
     if (lastTypingBroadcastRef.current === 0) {
@@ -124,7 +141,9 @@ export const RetroCard = memo(function RetroCard({
         id: temporalId,
         userId: currentUser.id,
         content: encryptedContent,
-        votes: []
+        votes: [],
+        categoryId: null,
+        duplicateOf: null
       };
 
       addOptimisticPosts((prev) => [...prev, { ...newPost, content: encryptedContent }]);
@@ -207,6 +226,14 @@ export const RetroCard = memo(function RetroCard({
 
   const canPost = allowMessages;
 
+  const postActions: PostActions = {
+    currentUserId: currentUser.id,
+    allowVotes,
+    canPost,
+    onVote: handlePostVoting,
+    onDelete: handleDestroyPost
+  };
+
   return (
     <div className="flex flex-1 flex-col">
       <section
@@ -284,66 +311,29 @@ export const RetroCard = memo(function RetroCard({
           <p className="m-3 flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
             No posts yet
           </p>
+        ) : groups ? (
+          <div className="flex flex-col gap-4 p-3">
+            {groups.uncategorized.length > 0 && (
+              <PostGroup
+                title={UNSORTED_GROUP_TITLE}
+                stacks={groups.uncategorized}
+                {...postActions}
+              />
+            )}
+            {groups.categories.map((category) => (
+              <PostGroup
+                key={category.id}
+                title={category.name}
+                stacks={category.stacks}
+                {...postActions}
+              />
+            ))}
+          </div>
         ) : (
           <ul className="flex flex-col gap-2 p-3">
-            {visiblePosts.map(({ post, text }) => {
-              const votes = post.votes.length;
-              const hasVoted = post.votes.includes(currentUser.id);
-              const canVote = currentUser.id !== post.userId && allowVotes;
-              const canDestroyPost = currentUser.id === post.userId && canPost;
-
-              return (
-                <li
-                  key={post.id}
-                  className="group/post flex items-start justify-between gap-3 rounded-lg border bg-card py-2 pr-2 pl-3 text-sm text-card-foreground shadow-xs"
-                >
-                  <p className="min-w-0 py-1 leading-relaxed wrap-break-word whitespace-pre-wrap">
-                    {text}
-                  </p>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {canVote ? (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        aria-pressed={hasVoted}
-                        className={cn(
-                          'h-7 text-muted-foreground tabular-nums',
-                          hasVoted &&
-                            'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15',
-                          !hasVoted &&
-                            votes === 0 &&
-                            'pointer-fine:opacity-0 pointer-fine:group-focus-within/post:opacity-100 pointer-fine:group-hover/post:opacity-100'
-                        )}
-                        onClick={() => handlePostVoting(post.id, hasVoted)}
-                      >
-                        <ThumbsUpIcon className={cn(hasVoted && 'fill-current')} />
-                        {votes > 0 && votes}
-                        <span className="sr-only">{hasVoted ? 'Remove your vote' : 'Vote'}</span>
-                      </Button>
-                    ) : (
-                      votes > 0 && (
-                        <span className="inline-flex h-7 items-center gap-1 px-2 text-xs font-medium text-muted-foreground tabular-nums">
-                          <ThumbsUpIcon className="size-3" />
-                          {votes}
-                          <span className="sr-only">votes</span>
-                        </span>
-                      )
-                    )}
-                    {canDestroyPost && (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 pointer-fine:opacity-0 pointer-fine:group-focus-within/post:opacity-100 pointer-fine:group-hover/post:opacity-100"
-                        onClick={() => handleDestroyPost(post.id)}
-                      >
-                        <Trash2Icon />
-                        <span className="sr-only">Delete post</span>
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+            {postsByVotes.map((item) => (
+              <RetroPost key={item.post.id} item={item} {...postActions} />
+            ))}
           </ul>
         )}
       </section>

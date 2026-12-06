@@ -1,13 +1,8 @@
 import { generateText } from 'ai';
 import { NextResponse } from 'next/server';
 
-import {
-  formatSummaryInput,
-  getSummaryModel,
-  logSummaryError,
-  SUMMARY_ERROR_MESSAGE,
-  type SummaryRequest
-} from '../summary';
+import { getAiModel, logAiError } from '../ai';
+import { formatSummaryInput, SUMMARY_ERROR_MESSAGE, type SummaryRequest } from '../summary';
 
 export async function POST(request: Request) {
   try {
@@ -50,7 +45,7 @@ ${JSON.stringify(formattedBody)}
 `;
 
     const { text } = await generateText({
-      model: getSummaryModel(),
+      model: getAiModel(),
       system: 'casual tone, natural output in a well formatted text',
       prompt,
       temperature: 0.9,
@@ -59,7 +54,7 @@ ${JSON.stringify(formattedBody)}
 
     return NextResponse.json({ summary: text, cached: false });
   } catch (error) {
-    logSummaryError(error);
+    logAiError('AI summary', error);
     return NextResponse.json({ error: SUMMARY_ERROR_MESSAGE }, { status: 500 });
   }
 }

@@ -55,6 +55,10 @@ export type Database = {
         Args: { p_retrospective_id: string; p_section_ids: string[] };
         Returns: undefined;
       };
+      save_post_categories: {
+        Args: { p_retrospective_id: string; p_categories: Json };
+        Returns: undefined;
+      };
       create_post: {
         Args: {
           p_retrospective_id: string;

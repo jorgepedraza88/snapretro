@@ -3,6 +3,17 @@ export interface RetrospectivePost {
   userId: string;
   content: string;
   votes: string[];
+  /** Category the host's last sort put the post in. Null before sorting and for newer posts. */
+  categoryId: string | null;
+  /** The post this one repeats (in the same category); it is shown stacked under it. */
+  duplicateOf: string | null;
+}
+
+/** A topic the host's AI sort grouped some of a column's posts under. */
+export interface RetrospectiveCategory {
+  id: string;
+  /** Encrypted with the retrospective's key, like post content. */
+  name: string;
 }
 
 export interface RetrospectiveSection {
@@ -10,6 +21,8 @@ export interface RetrospectiveSection {
   title: string;
   retrospectiveId: string;
   posts: RetrospectivePost[];
+  /** In display order. Empty until the host sorts the cards. */
+  categories: RetrospectiveCategory[];
 }
 
 export interface RetrospectiveData {
@@ -49,6 +62,15 @@ export type PostRecord = {
   content: string;
   votes: string[];
   created_at: string;
+  category_id: string | null;
+  duplicate_of: string | null;
+};
+
+export type CategoryRecord = {
+  id: string;
+  /** Ciphertext. */
+  name: string;
+  sort_order: number;
 };
 
 export type SectionRecord = {
@@ -56,6 +78,7 @@ export type SectionRecord = {
   retrospective_id: string;
   name: string;
   sort_order: number;
+  categories: CategoryRecord[];
   posts: PostRecord[];
 };
 
