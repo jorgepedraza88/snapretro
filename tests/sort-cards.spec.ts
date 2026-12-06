@@ -166,8 +166,8 @@ test('participants see the sorted columns, also when the host sorts again', asyn
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(page.url());
-  await guest.getByLabel('Name', { exact: true }).fill('Guest');
-  await guest.getByRole('button', { name: 'Join session' }).click();
+  await guest.getByLabel('Your name').fill('Guest');
+  await guest.getByRole('button', { name: 'Join retrospective' }).click();
 
   // The sort was saved, and the category names (encrypted) are readable with the shared key.
   await expect.poll(() => categoryTitles(guest, WELL)).toEqual(['Delivery', 'Teamwork']);

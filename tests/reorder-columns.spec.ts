@@ -71,8 +71,8 @@ test('the host reorders the columns with the keyboard and the mouse', async ({ p
   // A participant sees it too, and cannot drag anything.
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(page.url());
-  await guest.getByLabel('Name', { exact: true }).fill('Guest');
-  await guest.getByRole('button', { name: 'Join session' }).click();
+  await guest.getByLabel('Your name').fill('Guest');
+  await guest.getByRole('button', { name: 'Join retrospective' }).click();
   await expect.poll(() => columnOrder(guest)).toEqual([ACTIONS, IMPROVED, WELL]);
   await expect(guest.getByRole('button', { name: /^Reorder column / })).toHaveCount(0);
   await expect(guest.locator('[aria-roledescription], main section [role="button"]')).toHaveCount(
