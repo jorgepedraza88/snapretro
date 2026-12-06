@@ -12,8 +12,8 @@ export default defineConfig({
     port: 3000,
     strictPort: true,
     proxy: {
-      // TEMPORARY (until phase 3): the AI summary endpoint (/api/summarize) is still a Next.js
-      // route handler (`pnpm dev:api`). Data goes straight to Supabase; nothing else uses /api.
+      // TEMPORARY (until phase 3): the AI endpoints (/api/summarize, /api/categorize) are still
+      // Next.js route handlers (`pnpm dev:api`). Data goes straight to Supabase; nothing else uses /api.
       '/api': 'http://localhost:3001'
     }
   }

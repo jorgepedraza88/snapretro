@@ -27,6 +27,7 @@ import { usePresenceStore } from '@/stores/usePresenceStore';
 import { DockButton } from './DockButton';
 import { EndRetroDialog } from './EndRetroDialog';
 import { useRetroContext } from './RetroContextProvider';
+import { SortCardsPopover } from './SortCardsPopover';
 
 interface AdminMenuData {
   timer: number;
@@ -255,6 +256,8 @@ function AdminMenuForm({ retrospectiveData }: { retrospectiveData: Retrospective
               </div>
             </PopoverContent>
           </Popover>
+
+          <SortCardsPopover retrospectiveData={retrospectiveData} />
 
           <div aria-hidden className="mx-1 h-8 w-px bg-border" />
 

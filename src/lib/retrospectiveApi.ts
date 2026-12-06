@@ -109,6 +109,37 @@ export async function reorderSections({
     .throwOnError();
 }
 
+export interface PostCategoryInput {
+  sectionId: string;
+  /** Already encrypted with the retrospective's symmetric key. */
+  name: string;
+  /** Posts of the section. A duplicate names another post of this category that is not one. */
+  posts: { id: string; duplicateOf: string | null }[];
+}
+
+export interface SavePostCategoriesParams {
+  retrospectiveId: string;
+  /** Every category of the retrospective, in display order. Empty ungroups every column. */
+  categories: PostCategoryInput[];
+}
+
+/** Replaces the retrospective's categories. Posts never change sections. */
+export async function savePostCategories({
+  retrospectiveId,
+  categories
+}: SavePostCategoriesParams): Promise<void> {
+  await supabase
+    .rpc('save_post_categories', {
+      p_retrospective_id: retrospectiveId,
+      p_categories: categories.map((category) => ({
+        section_id: category.sectionId,
+        name: category.name,
+        posts: category.posts.map((post) => ({ id: post.id, duplicate_of: post.duplicateOf }))
+      }))
+    })
+    .throwOnError();
+}
+
 export interface CreatePostParams {
   retrospectiveId: string;
   sectionId: string;

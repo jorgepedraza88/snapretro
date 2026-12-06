@@ -13,8 +13,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
-  /* Database tests (tests/db) run with `node --test`, not Playwright */
-  testIgnore: ['**/db/**'],
+  /* Database (tests/db) and unit (tests/unit) tests run with `node --test`, not Playwright */
+  testIgnore: ['**/db/**', '**/unit/**'],
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
