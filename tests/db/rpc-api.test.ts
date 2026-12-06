@@ -32,12 +32,18 @@ const API_FUNCTIONS = [
   'get_retrospective',
   'remove_vote',
   'reorder_sections',
+  'save_post_categories',
   'set_retrospective_admin',
   'update_retrospective_settings',
   'update_section_name'
 ];
 
-const TABLES = ['retrospectives', 'retrospective_sections', 'retrospective_posts'];
+const TABLES = [
+  'retrospectives',
+  'retrospective_sections',
+  'retrospective_posts',
+  'retrospective_categories'
+];
 
 // What a Supabase project has before any migration runs: the API roles (service_role
 // bypasses RLS) and default privileges that grant them everything created in `public`.
@@ -126,6 +132,14 @@ interface PostJson {
   content: string;
   votes: string[];
   created_at: string;
+  category_id: string | null;
+  duplicate_of: string | null;
+}
+
+interface CategoryJson {
+  id: string;
+  name: string;
+  sort_order: number;
 }
 
 interface SectionJson {
@@ -133,6 +147,7 @@ interface SectionJson {
   retrospective_id: string;
   name: string;
   sort_order: number;
+  categories: CategoryJson[];
   posts: PostJson[];
 }
 
@@ -203,6 +218,13 @@ function reorderSections(db: PGlite, retroId: string, sectionIds: unknown) {
   return rpc(db, 'reorder_sections', { p_retrospective_id: retroId, p_section_ids: sectionIds });
 }
 
+function savePostCategories(db: PGlite, retroId: string, categories: unknown) {
+  return rpc(db, 'save_post_categories', {
+    p_retrospective_id: retroId,
+    p_categories: categories
+  });
+}
+
 function sectionOrder(retrospective: RetrospectiveJson) {
   return retrospective.sections.map((section) => [section.sort_order, section.id]);
 }
@@ -229,7 +251,7 @@ function sleep(ms: number) {
 // ---------------------------------------------------------------------------
 
 describe('migrations', () => {
-  it('apply on an empty database and create the three tables', async () => {
+  it('apply on an empty database and create the tables', async () => {
     const db = await createDatabase();
     try {
       const { rows } = await db.query<{ table_name: string }>(
@@ -238,7 +260,12 @@ describe('migrations', () => {
       );
       assert.deepEqual(
         rows.map((row) => row.table_name),
-        ['retrospective_posts', 'retrospective_sections', 'retrospectives']
+        [
+          'retrospective_categories',
+          'retrospective_posts',
+          'retrospective_sections',
+          'retrospectives'
+        ]
       );
     } finally {
       await db.close();
@@ -482,6 +509,7 @@ describe('create_retrospective and get_retrospective', () => {
     );
     for (const section of retrospective.sections) {
       assert.deepEqual(Object.keys(section).sort(), [
+        'categories',
         'id',
         'name',
         'posts',
@@ -490,6 +518,7 @@ describe('create_retrospective and get_retrospective', () => {
       ]);
       assert.match(section.id, UUID);
       assert.equal(section.retrospective_id, id);
+      assert.deepEqual(section.categories, []);
       assert.deepEqual(section.posts, []);
     }
   });
@@ -622,8 +651,10 @@ describe('posts', () => {
   it('creates a post and returns it; get_retrospective lists it in its section', async () => {
     const post = await createPost(db, retroId, sectionIds[1], ALICE);
     assert.deepEqual(Object.keys(post).sort(), [
+      'category_id',
       'content',
       'created_at',
+      'duplicate_of',
       'id',
       'section_id',
       'user_id',
@@ -634,6 +665,8 @@ describe('posts', () => {
     assert.equal(post.user_id, ALICE);
     assert.equal(post.content, CIPHERTEXT);
     assert.deepEqual(post.votes, []);
+    assert.equal(post.category_id, null);
+    assert.equal(post.duplicate_of, null);
     assertIsoTimestamp(post.created_at);
 
     const section = (await getRetrospective(db, retroId)).sections[1];
@@ -1022,6 +1055,278 @@ describe('reorder_sections', () => {
 });
 
 // ---------------------------------------------------------------------------
+// save_post_categories
+// ---------------------------------------------------------------------------
+
+describe('save_post_categories', () => {
+  let db: PGlite;
+
+  before(async () => {
+    db = await createDatabase();
+  });
+
+  after(() => db.close());
+
+  /** A retrospective with posts a1, a2, a3 in its first column and b1 in the second. */
+  async function sortableRetrospective() {
+    const id = await createRetrospective(db);
+    const [s0, s1] = (await getRetrospective(db, id)).sections.map((section) => section.id);
+    const a1 = (await createPost(db, id, s0, ALICE)).id;
+    const a2 = (await createPost(db, id, s0, BOB)).id;
+    const a3 = (await createPost(db, id, s0, BOB)).id;
+    const b1 = (await createPost(db, id, s1, ALICE)).id;
+    return { id, s0, s1, a1, a2, a3, b1 };
+  }
+
+  function postsById(retrospective: RetrospectiveJson) {
+    return new Map(
+      retrospective.sections.flatMap((section) => section.posts).map((post) => [post.id, post])
+    );
+  }
+
+  function postIdsBySection(retrospective: RetrospectiveJson) {
+    return retrospective.sections.map((section) => section.posts.map((post) => post.id));
+  }
+
+  async function countCategories() {
+    const rows = await queryAs<{ count: number }>(
+      db,
+      'service_role',
+      'select count(*)::int as count from public.retrospective_categories'
+    );
+    return rows[0].count;
+  }
+
+  it('groups posts into categories of their own column, with their duplicates', async () => {
+    const { id, s0, s1, a1, a2, a3, b1 } = await sortableRetrospective();
+    const before = await getRetrospective(db, id);
+
+    await savePostCategories(db, id, [
+      { section_id: s0, name: 'Y2F0LTE=', posts: [{ id: a1 }, { id: a3, duplicate_of: a1 }] },
+      { section_id: s1, name: 'Y2F0LTM=', posts: [{ id: b1, duplicate_of: null }] },
+      { section_id: s0, name: 'Y2F0LTI=', posts: [{ id: a2 }] }
+    ]);
+
+    const retrospective = await getRetrospective(db, id);
+    const [first, second, third] = retrospective.sections;
+
+    for (const category of [...first.categories, ...second.categories]) {
+      assert.deepEqual(Object.keys(category).sort(), ['id', 'name', 'sort_order']);
+      assert.match(category.id, UUID);
+    }
+    // In the order they were sent; the positions only need to order them within a column.
+    assert.deepEqual(
+      first.categories.map((category) => category.name),
+      ['Y2F0LTE=', 'Y2F0LTI=']
+    );
+    assert.ok(first.categories[0].sort_order < first.categories[1].sort_order);
+    assert.deepEqual(
+      second.categories.map((category) => category.name),
+      ['Y2F0LTM=']
+    );
+    assert.deepEqual(third.categories, []);
+
+    const posts = postsById(retrospective);
+    const [teamwork, delivery] = first.categories;
+    assert.deepEqual(
+      [a1, a2, a3, b1].map((postId) => [
+        posts.get(postId)?.category_id,
+        posts.get(postId)?.duplicate_of
+      ]),
+      [
+        [teamwork.id, null],
+        [delivery.id, null],
+        [teamwork.id, a1],
+        [second.categories[0].id, null]
+      ]
+    );
+
+    // Every post stays in its column, in creation order, with its content and votes.
+    assert.deepEqual(postIdsBySection(retrospective), postIdsBySection(before));
+    for (const post of before.sections.flatMap((section) => section.posts)) {
+      assert.deepEqual(
+        { ...posts.get(post.id), category_id: null, duplicate_of: null },
+        { ...post, category_id: null, duplicate_of: null }
+      );
+    }
+  });
+
+  it('replaces the previous categories; an empty list ungroups every column', async () => {
+    const { id, s0, a1, a2, a3 } = await sortableRetrospective();
+    await savePostCategories(db, id, [
+      { section_id: s0, name: 'b2xk', posts: [{ id: a1 }, { id: a2, duplicate_of: a1 }] },
+      { section_id: s0, name: 'b2xkZXI=', posts: [{ id: a3 }] }
+    ]);
+    const previous = (await getRetrospective(db, id)).sections[0].categories;
+
+    await savePostCategories(db, id, [
+      { section_id: s0, name: 'bmV3', posts: [{ id: a2 }, { id: a3, duplicate_of: a2 }] }
+    ]);
+    let retrospective = await getRetrospective(db, id);
+    const [category] = retrospective.sections[0].categories;
+    assert.equal(retrospective.sections[0].categories.length, 1);
+    assert.ok(!previous.some((old) => old.id === category.id));
+    let posts = postsById(retrospective);
+    assert.deepEqual(posts.get(a1), { ...posts.get(a1)!, category_id: null, duplicate_of: null });
+    assert.equal(posts.get(a2)?.duplicate_of, null);
+    assert.equal(posts.get(a3)?.duplicate_of, a2);
+
+    await savePostCategories(db, id, []);
+    retrospective = await getRetrospective(db, id);
+    assert.ok(retrospective.sections.every((section) => section.categories.length === 0));
+    posts = postsById(retrospective);
+    for (const post of posts.values()) {
+      assert.equal(post.category_id, null);
+      assert.equal(post.duplicate_of, null);
+    }
+  });
+
+  it('never moves a post to another column: posts of other sections are skipped', async () => {
+    const { id, s0, a1, a2, b1 } = await sortableRetrospective();
+    const other = await sortableRetrospective();
+    const otherBefore = await getRetrospective(db, other.id);
+
+    await savePostCategories(db, id, [
+      {
+        section_id: s0,
+        name: 'bWl4ZWQ=',
+        posts: [
+          { id: a1, duplicate_of: b1 },
+          { id: b1 },
+          { id: other.a1 },
+          { id: 'missing-post' },
+          { id: a2, duplicate_of: 'missing-post' }
+        ]
+      }
+    ]);
+
+    const retrospective = await getRetrospective(db, id);
+    const posts = postsById(retrospective);
+    const [category] = retrospective.sections[0].categories;
+    // a1 and a2 are in; their originals were skipped, so they are not duplicates.
+    assert.deepEqual(
+      [a1, a2, b1].map((postId) => [
+        posts.get(postId)?.category_id,
+        posts.get(postId)?.duplicate_of
+      ]),
+      [
+        [category.id, null],
+        [category.id, null],
+        [null, null]
+      ]
+    );
+    assert.deepEqual(retrospective.sections[1].categories, []);
+    assert.deepEqual(await getRetrospective(db, other.id), otherBefore);
+  });
+
+  it('new posts have no category; deleting an original frees its duplicates', async () => {
+    const { id, s0, a1, a2, a3 } = await sortableRetrospective();
+    await savePostCategories(db, id, [
+      {
+        section_id: s0,
+        name: 'Y2F0',
+        posts: [{ id: a1 }, { id: a2, duplicate_of: a1 }, { id: a3, duplicate_of: a1 }]
+      }
+    ]);
+    const categoryId = (await getRetrospective(db, id)).sections[0].categories[0].id;
+
+    const newer = await createPost(db, id, s0, ALICE);
+    assert.equal(newer.category_id, null);
+
+    await rpc(db, 'delete_post', { p_retrospective_id: id, p_post_id: a1 });
+    const posts = postsById(await getRetrospective(db, id));
+    assert.deepEqual(
+      [a2, a3, newer.id].map((postId) => [
+        posts.get(postId)?.category_id,
+        posts.get(postId)?.duplicate_of
+      ]),
+      [
+        [categoryId, null],
+        [categoryId, null],
+        [null, null]
+      ]
+    );
+  });
+
+  it('removing a column removes its categories', async () => {
+    const { id, s0, s1, a1, b1 } = await sortableRetrospective();
+    const countBefore = await countCategories();
+    await savePostCategories(db, id, [
+      { section_id: s0, name: 'Zmlyc3Q=', posts: [{ id: a1 }] },
+      { section_id: s1, name: 'c2Vjb25k', posts: [{ id: b1 }] }
+    ]);
+    assert.equal(await countCategories(), countBefore + 2);
+
+    await updateSettings(db, id, { p_sections_number: 1 });
+    assert.equal(await countCategories(), countBefore + 1);
+    const [section] = (await getRetrospective(db, id)).sections;
+    assert.equal(section.categories.length, 1);
+    assert.equal(section.posts[0].category_id, section.categories[0].id);
+  });
+
+  it('rejects invalid input with SQLSTATE 22023 without writing anything', async () => {
+    const { id, s0, a1, a2, a3 } = await sortableRetrospective();
+    await savePostCategories(db, id, [{ section_id: s0, name: 'a2VwdA==', posts: [{ id: a1 }] }]);
+    const before = await getRetrospective(db, id);
+    const category = (posts: unknown, extra: Record<string, unknown> = {}) => ({
+      section_id: s0,
+      name: 'bmFtZQ==',
+      posts,
+      ...extra
+    });
+
+    const invalid: unknown[] = [
+      null,
+      {},
+      [42],
+      [{ name: 'bmFtZQ==', posts: [] }],
+      [{ section_id: s0, posts: [] }],
+      [{ section_id: s0, name: 'bmFtZQ==' }],
+      [category([], { name: '' })],
+      [category([], { name: 'x'.repeat(1001) })],
+      [category([], { section_id: 7 })],
+      [category({ id: a1 })],
+      [category([a1])],
+      [category([{ id: 5 }])],
+      [category([{ id: a1, duplicate_of: 5 }])],
+      // The same post twice, in one category or in two.
+      [category([{ id: a1 }, { id: a1 }])],
+      [category([{ id: a1 }]), category([{ id: a1 }])],
+      // Duplicates of themselves, of a post that is not in their category, or of a duplicate.
+      [category([{ id: a1, duplicate_of: a1 }])],
+      [category([{ id: a1, duplicate_of: a2 }])],
+      [category([{ id: a1 }]), category([{ id: a2, duplicate_of: a1 }])],
+      [category([{ id: a1 }, { id: a2, duplicate_of: a1 }, { id: a3, duplicate_of: a2 }])],
+      Array.from({ length: 101 }, () => category([]))
+    ];
+    for (const categories of invalid) {
+      await assertSqlState(savePostCategories(db, id, categories), '22023');
+    }
+
+    assert.deepEqual(await getRetrospective(db, id), before);
+  });
+
+  it('rejects sections of another retrospective and unknown ids (P0002)', async () => {
+    const { id, a1 } = await sortableRetrospective();
+    const other = await sortableRetrospective();
+    const before = await getRetrospective(db, id);
+
+    await assertSqlState(
+      savePostCategories(db, id, [{ section_id: other.s0, name: 'eA==', posts: [{ id: a1 }] }]),
+      'P0002',
+      /Section not found/
+    );
+    await assertSqlState(
+      savePostCategories(db, id, [{ section_id: 'missing-section', name: 'eA==', posts: [] }]),
+      'P0002',
+      /Section not found/
+    );
+    await assertSqlState(savePostCategories(db, 'missing-retro', []), 'P0002');
+    assert.deepEqual(await getRetrospective(db, id), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // end_retrospective / set_retrospective_admin
 // ---------------------------------------------------------------------------
 
@@ -1063,6 +1368,7 @@ describe('end_retrospective and set_retrospective_admin', () => {
 
     const attempts: (() => Promise<unknown>)[] = [
       () => reorderSections(db, id, [...sectionIds].reverse()),
+      () => savePostCategories(db, id, []),
       () => createPost(db, id, sectionId, BOB),
       () => rpc(db, 'delete_post', { p_retrospective_id: id, p_post_id: post.id }),
       () => vote(db, 'add_vote', id, post.id, BOB),
