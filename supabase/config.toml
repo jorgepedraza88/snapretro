@@ -292,10 +292,20 @@ policy = "oneshot"
 # Port to attach the Chrome inspector for debugging edge functions.
 inspector_port = 8083
 # The Deno major version to use.
-deno_version = 1
+deno_version = 2
 
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
+
+# The AI features (supabase/functions). Their secrets, OPENROUTER_API_KEY and OPENROUTER_MODEL,
+# come from `supabase secrets set` (production) or `pnpm dev:functions` (local, reads .env).
+# No JWT verification: clients use the Publishable key, which is not a JWT, and there are no user
+# sessions yet (phase 4). Anyone can call them, as with the data API.
+[functions.summarize]
+verify_jwt = false
+
+[functions.categorize]
+verify_jwt = false
 
 [analytics]
 enabled = true

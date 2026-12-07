@@ -1,7 +1,7 @@
 import { Duration } from 'luxon';
 
 import { RetrospectiveData } from '@/types/Retro';
-import { decryptMessage } from './cryptoClient';
+import { tryDecryptMessage } from './cryptoClient';
 
 // Default column names are assigned by the database (private.default_section_name).
 
@@ -21,10 +21,15 @@ export function generateMarkdownFromJSON(
   json.sections.forEach((section) => {
     markdownTemplate += `- **${section.title}:**\n`;
 
-    if (section.posts.length > 0) {
-      section.posts.forEach((post) => {
-        const decryptedPost = decryptMessage(post.content, symmetricKey);
-        markdownTemplate += `    - ${decryptedPost} (${post.votes.length} votes)\n`;
+    // Posts encrypted with another key are hidden on the board, so they are left out here too.
+    const posts = section.posts.flatMap((post) => {
+      const text = tryDecryptMessage(post.content, symmetricKey);
+      return text ? [{ text, votes: post.votes.length }] : [];
+    });
+
+    if (posts.length > 0) {
+      posts.forEach((post) => {
+        markdownTemplate += `    - ${post.text} (${post.votes} votes)\n`;
       });
     } else {
       markdownTemplate += `  *No posts yet.*\n`;

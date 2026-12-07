@@ -1,12 +1,13 @@
 // Card sorting: the host asks an AI to stack duplicate posts and group each column by topic.
-// The browser decrypts the posts and sends only their text to POST /api/categorize, column by
-// column; the AI answers with card positions, never post ids. This module turns that answer into
-// what the database stores, and groups a column's posts for display.
+// The browser decrypts the posts and sends only their text to the `categorize` Edge Function
+// (supabase/functions), column by column; the AI answers with card positions, never post ids.
+// This module turns that answer into what the database stores, and groups a column's posts for
+// display.
 //
 // No runtime imports: `node --test` runs it as is (tests/unit).
 import type { RetrospectivePost } from '@/types/Retro';
 
-/** Body of POST /api/categorize: the decrypted text of each column's posts, oldest first. */
+/** Body of the `categorize` function: the decrypted text of each column's posts, oldest first. */
 export interface CategorizeRequest {
   columns: { title: string; cards: string[] }[];
 }
@@ -18,7 +19,7 @@ export interface CategorizedColumn {
   categories: { name: string; cards: number[] }[];
 }
 
-/** Response of POST /api/categorize: one entry per requested column, in the same order. */
+/** Response of the `categorize` function: one entry per requested column, in the same order. */
 export interface CategorizeResponse {
   columns: CategorizedColumn[];
 }

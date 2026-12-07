@@ -15,6 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3000",
     "typecheck": "tsc --noEmit",
+    "typecheck:functions": "pnpm dlx deno@2 check --no-lock --config supabase/functions/summarize/deno.json supabase/functions/summarize/index.ts && pnpm dlx deno@2 check --no-lock --config supabase/functions/categorize/deno.json supabase/functions/categorize/index.ts",
     "lint": "next lint",
     "test:db": "node --test tests/db/rpc-api.test.ts",
     "test:unit": "node --test tests/unit/*.test.ts",

@@ -13,18 +13,31 @@ const WELL_POSTS = [
   'CI is quicker now'
 ];
 
+// The Edge Function is on the Supabase origin, not the app's: answer as it does, with CORS.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
+
 /**
- * Stands in for the AI: it groups "What went well?" by card position and stacks the two teamwork
- * cards. Records the requests it receives.
+ * Stands in for the `categorize` Edge Function: it groups "What went well?" by card position and
+ * stacks the two teamwork cards. Records the requests it receives.
  */
 async function mockAi(page: Page) {
   const requests: unknown[] = [];
 
-  await page.route('**/api/categorize', async (route) => {
+  await page.route('**/functions/v1/categorize', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ headers: CORS_HEADERS });
+      return;
+    }
+
     const body = route.request().postDataJSON();
     requests.push(body);
 
     await route.fulfill({
+      headers: CORS_HEADERS,
       json: {
         columns: body.columns.map((column: { title: string }) =>
           column.title === WELL
