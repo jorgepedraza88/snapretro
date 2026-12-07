@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { type RetrospectiveData } from '@/types/Retro';
 import { retrospectiveQueryKey } from '@/hooks/api/query/useRetrospectiveQuery';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
+import { getOnlineUsers } from '@/lib/presence';
 import { createRealtimeChannel } from '@/lib/realtimeChannel';
 import { setRetrospectiveAdmin } from '@/lib/retrospectiveApi';
 import { useAdminStore } from '@/stores/useAdminStore';
@@ -18,20 +19,6 @@ import { supabase } from '@/supabaseClient';
 const HOST_GRACE_PERIOD_MS = 5000;
 /** A `writing` broadcast shows "Typing..." for this long unless the writer renews it. */
 const TYPING_TIMEOUT_MS = 6000;
-
-/** One entry per online user (the same user can be connected from several tabs). */
-function getOnlineUsers(channel: RealtimeChannel): UserPresence[] {
-  const users = new Map<string, UserPresence>();
-
-  for (const user of Object.values(channel.presenceState<UserPresence>()).flat()) {
-    const known = users.get(user.id);
-    if (!known || (user.joinedAt ?? Infinity) < (known.joinedAt ?? Infinity)) {
-      users.set(user.id, user);
-    }
-  }
-
-  return [...users.values()];
-}
 
 /** The user connected the longest; every client sees the same presence data, so all agree. */
 function pickNextHost(users: UserPresence[]): UserPresence | undefined {

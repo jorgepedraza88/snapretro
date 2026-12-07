@@ -9,9 +9,13 @@ import { usePresenceStore, type UserPresence } from '@/stores/usePresenceStore';
 /** Avatars shown before collapsing the rest into a "+N" bubble. */
 const MAX_VISIBLE_USERS = 5;
 
-const avatarClassName = 'size-8 ring-2 ring-background';
+interface UserAvatarProps {
+  user: UserPresence;
+  isHost: boolean;
+  className: string;
+}
 
-function UserAvatar({ user, isHost }: { user: UserPresence; isHost: boolean }) {
+function UserAvatar({ user, isHost, className }: UserAvatarProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -19,8 +23,11 @@ function UserAvatar({ user, isHost }: { user: UserPresence; isHost: boolean }) {
           type="button"
           className="relative rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <Avatar className={avatarClassName}>
-            <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
+          <Avatar className={className}>
+            <AvatarFallback
+              aria-hidden
+              className="bg-secondary text-xs font-semibold text-secondary-foreground"
+            >
               {user.name.slice(0, 1).toUpperCase()}
             </AvatarFallback>
           </Avatar>
@@ -43,29 +50,36 @@ function UserAvatar({ user, isHost }: { user: UserPresence; isHost: boolean }) {
   );
 }
 
-export function OnlineUsers() {
-  const { onlineUsers, adminId } = usePresenceStore(
-    useShallow((state) => ({
-      adminId: state.adminId,
-      onlineUsers: state.onlineUsers
-    }))
-  );
+interface UserAvatarStackProps {
+  users: UserPresence[];
+  adminId: string | null;
+  /** Size and ring of each avatar; the ring takes the color of what the stack sits on. */
+  avatarClassName?: string;
+  className?: string;
+}
 
-  if (onlineUsers.length === 0) {
-    return null;
-  }
-
-  // Host first.
-  const sortedUsers = [...onlineUsers].sort(
+/** Overlapping avatars, host first (with a crown), names in tooltips, the rest as "+N". */
+export function UserAvatarStack({
+  users,
+  adminId,
+  avatarClassName = 'size-8 ring-2 ring-background',
+  className
+}: UserAvatarStackProps) {
+  const sortedUsers = [...users].sort(
     (a, b) => Number(b.id === adminId) - Number(a.id === adminId)
   );
   const visibleUsers = sortedUsers.slice(0, MAX_VISIBLE_USERS);
   const hiddenUsers = sortedUsers.slice(MAX_VISIBLE_USERS);
 
   return (
-    <div className="flex items-center -space-x-2 pr-1">
+    <div className={cn('flex items-center -space-x-2', className)}>
       {visibleUsers.map((user) => (
-        <UserAvatar key={user.id} user={user} isHost={user.id === adminId} />
+        <UserAvatar
+          key={user.id}
+          user={user}
+          isHost={user.id === adminId}
+          className={avatarClassName}
+        />
       ))}
       {hiddenUsers.length > 0 && (
         <Tooltip>
@@ -86,4 +100,19 @@ export function OnlineUsers() {
       )}
     </div>
   );
+}
+
+export function OnlineUsers() {
+  const { onlineUsers, adminId } = usePresenceStore(
+    useShallow((state) => ({
+      adminId: state.adminId,
+      onlineUsers: state.onlineUsers
+    }))
+  );
+
+  if (onlineUsers.length === 0) {
+    return null;
+  }
+
+  return <UserAvatarStack users={onlineUsers} adminId={adminId} className="pr-1" />;
 }

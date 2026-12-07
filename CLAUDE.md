@@ -71,6 +71,7 @@ src/
 │   ├── HomePage.tsx
 │   ├── create-retro/          # Retro creation page + form
 │   ├── retro/                 # /retro/:id page, layout and components
+│   │   └── join/              # Guest join page: retro name, host, who is in (live), board preview, name form
 │   ├── DisconnectedPage.tsx
 │   └── NotFoundPage.tsx       # Also the catch-all (*) route
 ├── app/api/                   # TEMPORARY Next.js route handlers (until phase 3): summarize*/, categorize/, ai.ts (OpenRouter model)
@@ -80,6 +81,7 @@ src/
 │   ├── api/query|mutation/    # React Query hooks over src/lib/retrospectiveApi.ts
 │   ├── useRetrospectiveId.ts  # Reads :id inside /retro/:id
 │   ├── useRealtimeSubscription.ts  # Supabase Realtime setup
+│   ├── useLobbyPresence.ts         # Who is in a retro, watched from the join page without joining
 │   └── useRealtimeActions.ts       # Realtime broadcast helpers
 ├── stores/                    # Zustand stores
 ├── providers/QueryProvider.tsx
@@ -91,6 +93,8 @@ src/
     ├── retrospectiveApi.ts    # One typed wrapper per RPC function
     ├── cryptoClient.ts        # Encryption/decryption utilities
     ├── realtimeChannel.ts     # createRealtimeChannel(): safe supabase.channel() for components
+    ├── presence.ts            # getOnlineUsers(): one presence entry per user
+    ├── lobby.ts               # Wording of the join page's "who is in" panel (pure, unit-tested)
     ├── retroUtils.ts          # Timer formatting, markdown export, print dialog
     ├── categorization.ts      # Card sorting: AI answer -> categories to save, and grouping for display
     └── utils.ts               # cn() helper
@@ -140,6 +144,7 @@ Data changes are not streamed from the database: after a mutation the client bro
 3. Broadcast events propagate actions (timer, typing, host changes, the key, etc.).
 4. Host: `admin_id` in the database is the source of truth (`usePresenceStore.adminId` follows the fetched retro). If the host is offline for more than 5 s, the user connected the longest saves themselves with `set_retrospective_admin` and broadcasts `assign-new-admin`; the others refetch.
 5. "Typing..." comes from `writing` broadcasts (renewed every 2 s while typing) and expires after 6 s without one.
+6. Join page (`src/routes/retro/join`, shown while `currentUser` is the guest): `useLobbyPresence` subscribes to the retro channel **without tracking**, so it shows the host and who is in while staying invisible (no "joined" toast, no key handed over, not a host candidate). It refetches on `revalidate`/`assign-new-admin`/`end-retro`. Joining unmounts it and `useRealtimeSubscription` takes the channel over.
 
 **supabase-js pitfalls** (why `createRealtimeChannel` exists): `supabase.channel(topic)` returns any existing channel with that topic and ignores the new options, and a removed channel stays in that list until the server confirms it left. Removing the last channel also disconnects the socket, and `subscribe()` cannot reconnect while it is still disconnecting. Never call `supabase.channel()` just to send.
 
