@@ -64,30 +64,38 @@ You'll need **Node.js 22.18 or newer**, **pnpm**, and a running **Docker** engin
 4. Start the web app and open [http://localhost:3000](http://localhost:3000).
 
    ```bash
-   pnpm dev:web
+   pnpm dev
    ```
 
 ### Optional AI features
 
 Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env`. The template uses
-`google/gemini-2.5-flash-lite` as the model ID. Run `pnpm dev` to start Vite and the Next.js AI API
-together. When ending a retrospective, enable **Generate Summary with AI** to get an AI summary.
-During the session, the host's **Sort** button groups the cards by topic.
+`google/gemini-2.5-flash-lite` as the model ID. With the local Supabase stack running, serve the AI
+Edge Functions next to `pnpm dev`:
+
+```bash
+pnpm dev:functions
+```
+
+When ending a retrospective, enable **Generate Summary with AI** to get an AI summary. If it fails,
+everyone gets the summary without AI instead. During the session, the host's **Sort** button groups
+the cards by topic.
 
 The browser encrypts board posts before saving them. The session key lives in participants'
-browser memory, so copy or export the recap before everyone leaves. When AI summarization is enabled
-for a session, the summary API decrypts the posts and sends their contents to OpenRouter. Sorting
-sends the text of the cards, decrypted in the host's browser, and saves the category names
-encrypted.
+browser memory, so copy or export the recap before everyone leaves. The key never leaves the
+browser: for the AI summary and card sorting, the host's browser decrypts the posts and sends only
+their text (and, for the summary, vote counts) to the Edge Functions, which forward it to
+OpenRouter. Sorting saves the category names encrypted.
 
 ## Development
 
 | Command                     | What it does                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------- |
 | `pnpm typecheck`            | Check the SPA's TypeScript types.                                                |
+| `pnpm typecheck:functions`  | Check the Edge Functions' types with Deno (downloaded by `pnpm dlx`).            |
 | `pnpm build`                | Type-check and build the SPA into `dist/`.                                       |
 | `pnpm test:db`              | Apply the migrations and test the database API with PGlite. Runs without Docker. |
-| `pnpm test:unit`            | Run the unit tests of the pure modules (card sorting logic).                     |
+| `pnpm test:unit`            | Run the unit tests of the pure modules (card sorting, AI summary input).         |
 | `pnpm exec playwright test` | Run browser tests with the app and Supabase already running.                     |
 | `pnpm db:reset`             | Recreate the local database from migrations, clearing existing local data.       |
 
@@ -99,8 +107,9 @@ Before your first Playwright run, install its browsers with `pnpm exec playwrigh
 - **Database and collaboration** · Supabase serves the data API through Postgres functions and
   synchronizes sessions through Realtime. The schema and API live in
   [`supabase/migrations/`](supabase/migrations/).
-- **AI features** · Optional Next.js API routes for [summaries](src/app/api/summarize/route.ts) and
-  [card sorting](src/app/api/categorize/route.ts) call OpenRouter using server-side credentials.
+- **AI features** · Optional Supabase Edge Functions for
+  [summaries](supabase/functions/summarize/index.ts) and
+  [card sorting](supabase/functions/categorize/index.ts) call OpenRouter using server-side secrets.
 
 ### Self-hosting
 
@@ -112,9 +121,20 @@ pnpm exec supabase db push --db-url "<postgres-connection-string>"
 ```
 
 Set the instance's API URL and public client key in the `VITE_SUPABASE_*` variables before building.
-Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work. To offer AI
-summaries and card sorting, also serve the Next.js API and route `/api/summarize` and
-`/api/categorize` to it.
+Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work.
+
+To offer AI summaries and card sorting, run the Edge Functions in
+[`supabase/functions/`](supabase/functions/) with the `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+secrets. On Supabase's platform:
+
+```bash
+pnpm exec supabase functions deploy summarize categorize
+pnpm exec supabase secrets set OPENROUTER_API_KEY=<key> OPENROUTER_MODEL=google/gemini-2.5-flash-lite
+```
+
+On a self-hosted instance, copy the function folders, `_shared` included, into the functions volume,
+and add the secrets to the functions service's environment. If clients use a Publishable key rather
+than a legacy `anon` key, also set `FUNCTIONS_VERIFY_JWT=false`.
 
 ## Contributing
 
