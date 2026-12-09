@@ -48,29 +48,41 @@ export function RetroContextProvider({ data, children }: RetroContextProviderPro
   const handleEndRetro = useCallback(async () => {
     setIsLoadingFinalContent(true);
 
+    // Shows the summary to the host and sends it to everyone, which takes them off the board.
+    const finishWithSummary = (content: string) => {
+      setDisplayedContent(content);
+      endRetroBroadcast(data.id, content);
+      setIsLoadingFinalContent(false);
+    };
+
     try {
       const endResponse = await endRetroMutation.mutateAsync({ retrospectiveId: data.id });
       if (!endResponse) {
         throw new Error('Failed to end retrospective');
       }
 
-      if (useSummaryAI) {
-        await generateSummary();
-      } else {
-        if (!symmetricKey) {
-          throw new Error('Missing encryption key');
-        }
+      if (!symmetricKey) {
+        throw new Error('Missing encryption key');
+      }
 
-        const nonAiContent = generateMarkdownFromJSON(
+      if (useSummaryAI) {
+        try {
+          finishWithSummary(await generateSummary());
+          return;
+        } catch (error) {
+          // The retro has ended already: it must end for everyone, with the plain summary.
+          console.error('Error generating the AI summary:', error);
+          toast.error('The AI summary failed. Showing the summary without AI.');
+        }
+      }
+
+      finishWithSummary(
+        generateMarkdownFromJSON(
           data,
           participantHistory.map((user) => user.name),
           symmetricKey
-        );
-
-        setDisplayedContent(nonAiContent);
-        endRetroBroadcast(data.id, nonAiContent);
-        setIsLoadingFinalContent(false);
-      }
+        )
+      );
     } catch (error) {
       toast.error('Error ending retro');
       setIsLoadingFinalContent(false);

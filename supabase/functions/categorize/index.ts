@@ -1,9 +1,10 @@
+// Card sorting: groups each column's cards by topic and finds the duplicates.
+// Request and response mirror `CategorizeRequest` / `CategorizeResponse` in src/lib/categorization.ts.
 import { generateObject } from 'ai';
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import type { CategorizedColumn, CategorizeResponse } from '@/lib/categorization';
-import { getAiModel, logAiError } from '../ai';
+import { getAiModel, logAiError } from '../_shared/ai.ts';
+import { handlePreflight, jsonResponse } from '../_shared/cors.ts';
 
 const CATEGORIZE_ERROR_MESSAGE = 'Unable to sort the cards with AI. Please try again later.';
 
@@ -41,6 +42,12 @@ const answerSchema = z.object({
     )
     .describe('Every card in exactly one category, from the biggest category to the smallest.')
 });
+
+/** The answer for one column. Cards are positions in that column's `cards` (from 0). */
+interface CategorizedColumn {
+  duplicates: number[][];
+  categories: { name: string; cards: number[] }[];
+}
 
 const SYSTEM_PROMPT = `You sort the cards of one column of a team retrospective board.
 
@@ -87,15 +94,20 @@ async function categorizeColumn(
   };
 }
 
-/**
- * Groups each column's cards by topic and finds the duplicates. TEMPORARY Next.js route handler,
- * like /api/summarize (phase 3 moves the AI endpoints to Supabase Edge Functions).
- */
-export async function POST(request: Request) {
+Deno.serve(async (request) => {
+  const preflight = handlePreflight(request);
+  if (preflight) {
+    return preflight;
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
 
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    return jsonResponse({ error: 'Invalid request' }, 400);
   }
 
   try {
@@ -103,9 +115,9 @@ export async function POST(request: Request) {
       parsed.data.columns.map(({ title, cards }) => categorizeColumn(title, cards, request.signal))
     );
 
-    return NextResponse.json({ columns } satisfies CategorizeResponse);
+    return jsonResponse({ columns });
   } catch (error) {
     logAiError('AI card sorting', error);
-    return NextResponse.json({ error: CATEGORIZE_ERROR_MESSAGE }, { status: 500 });
+    return jsonResponse({ error: CATEGORIZE_ERROR_MESSAGE }, 500);
   }
-}
+});

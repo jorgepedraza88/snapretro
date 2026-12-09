@@ -289,7 +289,7 @@ describe('migrations', () => {
     const db = new PGlite();
     try {
       await db.exec(SUPABASE_BOOTSTRAP);
-      // A table of the old CamelCase schema: the migrations must leave it alone.
+      // A table of the old CamelCase schema: the migrations must keep its rows.
       await db.exec(`
         create table "Retrospective" (id text primary key, "adminName" text);
         insert into "Retrospective" values ('old-retro', 'Ada');
@@ -352,6 +352,53 @@ describe('migrations', () => {
         `select "adminName" from "Retrospective" where id = 'old-retro'`
       );
       assert.equal(legacy[0].adminName, 'Ada');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('closes the legacy CamelCase tables to the API roles, keeping their rows', async () => {
+    const legacyTables = ['Retrospective', 'RetrospectiveSection', 'RetrospectivePost'];
+    const db = new PGlite();
+    try {
+      await db.exec(SUPABASE_BOOTSTRAP);
+      // As found in production: RLS on, plus a policy that lets anyone read every row.
+      for (const table of legacyTables) {
+        await db.exec(`
+          create table "${table}" (id text primary key, password text);
+          insert into "${table}" values ('old-row', 'secret');
+          alter table "${table}" enable row level security;
+          create policy "Allow all users to read" on "${table}" for select using (true);
+        `);
+      }
+      assert.deepEqual(await queryAs(db, 'anon', 'select id from "Retrospective"'), [
+        { id: 'old-row' }
+      ]);
+
+      for (const migration of MIGRATIONS) {
+        await applyMigration(db, migration);
+      }
+
+      for (const table of legacyTables) {
+        for (const role of ['anon', 'authenticated'] as const) {
+          await assertSqlState(queryAs(db, role, `select id from "${table}"`), '42501');
+          await assertSqlState(
+            queryAs(db, role, `insert into "${table}" (id) values ('new-row')`),
+            '42501'
+          );
+        }
+      }
+      const { rows: policies } = await db.query(
+        `select 1 from pg_policies where tablename = any($1)`,
+        [legacyTables]
+      );
+      assert.equal(policies.length, 0);
+
+      // The owner, the role Prisma connects as, still reads them.
+      const { rows } = await db.query<{ password: string }>(
+        `select password from "RetrospectivePost" where id = 'old-row'`
+      );
+      assert.equal(rows[0].password, 'secret');
     } finally {
       await db.close();
     }

@@ -14,3 +14,14 @@ if (!supabaseKey) {
 }
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+
+/**
+ * URL and headers of an Edge Function (supabase/functions), for callers that cannot go through
+ * `supabase.functions.invoke`, such as a streaming `useCompletion`.
+ */
+export function edgeFunctionRequest(name: string) {
+  return {
+    url: `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/${name}`,
+    headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` }
+  };
+}

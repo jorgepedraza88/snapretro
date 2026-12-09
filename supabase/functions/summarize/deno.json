@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@openrouter/ai-sdk-provider": "npm:@openrouter/ai-sdk-provider@1.5.4",
+    "ai": "npm:ai@5.0.113",
+    "zod": "npm:zod@4.1.13"
+  }
+}

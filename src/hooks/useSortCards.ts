@@ -11,19 +11,23 @@ import {
 import { encryptMessage, tryDecryptMessage } from '@/lib/cryptoClient';
 import { type PostCategoryInput } from '@/lib/retrospectiveApi';
 import { usePresenceStore } from '@/stores/usePresenceStore';
+import { supabase } from '@/supabaseClient';
 
+/** Asks the `categorize` Edge Function (supabase/functions) to sort the cards. */
 async function requestCategories(body: CategorizeRequest): Promise<CategorizeResponse> {
-  const response = await fetch('/api/categorize', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+  const { data, error } = await supabase.functions.invoke<CategorizeResponse>('categorize', {
+    body
   });
 
-  if (!response.ok) {
-    throw new Error(`Card sorting failed with status ${response.status}`);
+  if (error) {
+    throw error;
   }
 
-  return response.json();
+  if (!data) {
+    throw new Error('Card sorting returned no answer');
+  }
+
+  return data;
 }
 
 /**

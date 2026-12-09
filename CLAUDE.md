@@ -10,18 +10,19 @@ SnapRetro is a free, real-time retrospective meeting tool built as a React SPA (
 The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase:
 1. **Phase 1 (done)**: UI runs on Vite + React Router.
 2. **Phase 2 (done)**: data goes straight to Supabase through SQL functions (RPC). Prisma, axios and the Next.js CRUD routes are gone.
-3. **Phase 3**: AI summary and card sorting move to Supabase Edge Functions, decrypting posts in the browser (card sorting already does). Then remove Next.js (`src/app/api`, `next.config.ts`, `tsconfig.next.json`, the `/api` proxy and `dev:api`).
+3. **Phase 3 (done)**: the AI summary and card sorting run on Supabase Edge Functions (`supabase/functions`), and the posts are decrypted in the browser. Next.js is gone.
 4. **Phase 4 (optional)**: Supabase anonymous auth + strict RLS (real admin checks, secret word verified in the database, private realtime channels).
 
 ## Development Commands
 
 ### Core Commands
-- `pnpm run dev` - Start the SPA at http://localhost:3000 (Vite) and the temporary AI endpoints (summary, card sorting) at http://localhost:3001 (Next.js). Vite proxies `/api` to it.
-- `pnpm run dev:web` / `pnpm run dev:api` - Start only one of them
+- `pnpm run dev` - Start the SPA at http://localhost:3000 (Vite)
+- `pnpm run dev:functions` - Serve the AI Edge Functions (summary, card sorting) at http://127.0.0.1:54321/functions/v1/* with the secrets of `.env`. Needs the local stack (`pnpm db:start`)
 - `pnpm run build` - Type-check and build the SPA into `dist/`
 - `pnpm run preview` - Serve the production build at http://localhost:3000
-- `pnpm run typecheck` - Type-check the SPA (`tsc --noEmit -p tsconfig.next.json` checks the temporary Next.js endpoint)
-- `pnpm run lint` - Broken: still calls `next lint`, which Next.js 16 removed. Needs an ESLint 9 setup.
+- `pnpm run typecheck` - Type-check the SPA
+- `pnpm run typecheck:functions` - Type-check the Edge Functions with Deno (`pnpm dlx deno@2`, no install needed; `--no-lock`, so no `deno.lock` is written)
+- `pnpm run lint` - Broken: still calls `next lint`, which no longer exists. Needs an ESLint 9 setup.
 
 ### Database (Supabase CLI, needs Docker)
 - `pnpm db:start` / `pnpm db:stop` - Start/stop the local Supabase stack (API on :54321, Studio on :54323)
@@ -32,7 +33,7 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 ### Testing
 - `pnpm test:db` - Database API tests (`tests/db`): run the real migrations in PGlite (Postgres in WASM, no Docker) and call the functions as the `anon` role
 - `pnpm test:unit` - Unit tests of pure modules (`tests/unit`, `node --test`; import sources with their `.ts` extension and keep those modules free of runtime `@/` imports)
-- `npx playwright test` - Run all E2E tests (expects the app on http://localhost:3000; ignores `tests/db` and `tests/unit`)
+- `npx playwright test` - Run all E2E tests (expects the app on http://localhost:3000; ignores `tests/db` and `tests/unit`). The AI specs (`sort-cards`, `summarize`) mock the Edge Functions with `page.route('**/functions/v1/<name>')`, CORS included, so they need neither `dev:functions` nor an OpenRouter key
 - `npx playwright test --ui` - Run tests in UI mode
 - `npx playwright show-report` - Show test report
 - `pnpm check:contrast` - WCAG AA contrast check of the theme tokens in `src/globals.css` (light and dark). Run it after changing a color.
@@ -42,7 +43,7 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 ### Tech Stack
 - **Frontend**: Vite 8 + React 19 SPA, React Router 7 (data mode, `createBrowserRouter`)
 - **Data fetching**: TanStack Query (React Query) over `supabase-js` RPC calls
-- **Backend**: Supabase — Postgres functions as the data API, Realtime for presence/broadcast; temporary Next.js 16 route handlers for the AI features
+- **Backend**: Supabase — Postgres functions as the data API, Realtime for presence/broadcast, Edge Functions (Deno) for the AI features
 - **Database**: PostgreSQL, schema and API defined by SQL migrations in `supabase/migrations`
 - **State Management**: Zustand
 - **UI Components**: shadcn/ui, style `radix-vega` (unified `radix-ui` package) + Tailwind CSS 4 (`@tailwindcss/vite`, no `tailwind.config`), lucide icons, sonner toasts, Geist font, `@dnd-kit/react` (column reordering)
@@ -52,12 +53,17 @@ The app is moving from Next.js (SSR) to a static SPA backed directly by Supabase
 ### Project Structure
 ```
 index.html                     # SPA entry (title, meta, #root, inline script that applies the theme before paint)
-vite.config.ts                 # Vite config: React + Tailwind plugins, @ alias, port 3000, /api proxy (AI endpoints only)
+vite.config.ts                 # Vite config: React + Tailwind plugins, @ alias, port 3000
+vercel.json                    # Vercel: Vite build into dist/, SPA fallback, cached assets
 components.json                # shadcn/ui config (style radix-vega, CSS variables)
 scripts/check-contrast.ts      # WCAG check of the theme tokens (pnpm check:contrast)
 supabase/
-├── config.toml                # Supabase CLI config (local stack)
-└── migrations/                # Schema + RPC data API (SQL)
+├── config.toml                # Supabase CLI config (local stack, verify_jwt of the functions)
+├── migrations/                # Schema + RPC data API (SQL)
+└── functions/                 # Edge Functions (Deno), each with a deno.json that pins its npm imports
+    ├── _shared/               # ai.ts (OpenRouter model, error log), cors.ts
+    ├── summarize/             # AI summary, streamed
+    └── categorize/            # AI card sorting
 tests/
 ├── db/                        # Database API tests (node:test + PGlite)
 ├── unit/                      # Unit tests of pure modules (node:test)
@@ -74,7 +80,6 @@ src/
 │   │   └── join/              # Guest join page: retro name, host, who is in (live), board preview, name form
 │   ├── DisconnectedPage.tsx
 │   └── NotFoundPage.tsx       # Also the catch-all (*) route
-├── app/api/                   # TEMPORARY Next.js route handlers (until phase 3): summarize*/, categorize/, ai.ts (OpenRouter model)
 ├── components/                # React components
 │   └── ui/                    # shadcn/ui components (add more with `pnpm shadcn add <name>`)
 ├── hooks/
@@ -95,7 +100,8 @@ src/
     ├── realtimeChannel.ts     # createRealtimeChannel(): safe supabase.channel() for components
     ├── presence.ts            # getOnlineUsers(): one presence entry per user
     ├── lobby.ts               # Wording of the join page's "who is in" panel (pure, unit-tested)
-    ├── retroUtils.ts          # Timer formatting, markdown export, print dialog
+    ├── retroUtils.ts          # Timer formatting, summary without AI (markdown), print dialog
+    ├── summary.ts             # AI summary: what the browser sends to the summarize function (pure, unit-tested)
     ├── categorization.ts      # Card sorting: AI answer -> categories to save, and grouping for display
     └── utils.ts               # cn() helper
 ```
@@ -107,7 +113,7 @@ Tables in `public` (the first three were created by Prisma; `supabase/migrations
 - **retrospective_posts**: encrypted `content`, `user_id`, `votes` (text[] of user ids), `created_at`, `category_id` and `duplicate_of` (card sorting, both nullable, `ON DELETE SET NULL`)
 - **retrospective_categories**: topics the AI card sorting grouped a section's posts under: `section_id`, encrypted `name`, `sort_order`
 
-Ids are text UUIDs generated by the database. Legacy CamelCase tables from the old Prisma schema may still exist in production; nothing reads them.
+Ids are text UUIDs generated by the database. Legacy CamelCase tables from the old Prisma schema may still exist in production; only the old Next.js app reads them, through Prisma as their owner. `*_close_legacy_tables.sql` closes them to the API roles: their policies let anyone read them.
 
 ### Key Architectural Patterns
 
@@ -115,7 +121,7 @@ Ids are text UUIDs generated by the database. Legacy CamelCase tables from the o
 - Routes live in `src/router.tsx`; pages other than Home/NotFound are lazy-loaded.
 - Navigate with `<Link to>` / `useNavigate()`; redirect during render with `<Navigate to replace />`.
 - Inside `/retro/:id`, read the id with `useRetrospectiveId()`.
-- The host must serve `index.html` for every path (SPA fallback) so deep links like `/retro/:id` work.
+- The host must serve `index.html` for every path (SPA fallback) so deep links like `/retro/:id` work. On Vercel, `vercel.json` does it and also sets the framework: the Vercel project's own preset is still Next.js.
 
 #### Data layer (Supabase RPC)
 - Clients use the public anon key, so the tables are closed to them: RLS is enabled with no policies and table privileges are revoked from `anon`/`authenticated`. Otherwise anyone could list every retrospective.
@@ -155,7 +161,7 @@ Data changes are not streamed from the database: after a mutation the client bro
 - `KeepFocusOnReorder` gives the focus back to a participant whose column moved while they were typing (moving a DOM node drops its focus).
 
 #### Card sorting (host only, AI)
-- The host's **Sort** button (`SortCardsPopover` in the host controls) runs `useSortCards`: it decrypts each column's readable posts in the browser and sends only their text, column by column, to `POST /api/categorize` (no ids, authors, votes or key). The route asks the model (`generateObject` + zod schema), once per column, for the groups of duplicates and the categories, as card numbers.
+- The host's **Sort** button (`SortCardsPopover` in the host controls) runs `useSortCards`: it decrypts each column's readable posts in the browser and sends only their text, column by column, to the `categorize` Edge Function with `supabase.functions.invoke` (no ids, authors, votes or key). The function asks the model (`generateObject` + zod schema), once per column, for the groups of duplicates and the categories, as card numbers.
 - `src/lib/categorization.ts` (pure, unit-tested) distrusts the answer: `buildColumnCategories()` keeps every card in exactly one category ("Other" for the ones left out), merges same-name categories, stacks each group of duplicates under its most-voted card (in that card's category) and orders categories by size. The names are encrypted before `save_post_categories` stores them.
 - `save_post_categories` replaces the retro's categories atomically (an empty list ungroups) and only puts a post in a category of its own section: **sorting never moves a post to another column**. Unknown ids (deleted meanwhile) are skipped; posts added later have no category.
 - `RetroCard` shows a column grouped only once it has categories: `groupColumnPosts()` builds the groups ("Added after sorting" first, then the categories in order) and the stacks (sorted by unique voters); `RetroPost`/`PostGroup` render them, duplicates collapsed under "N similar".
@@ -167,7 +173,7 @@ All post content is encrypted client-side using TweetNaCl:
 3. **Encryption/Decryption**: Posts encrypted before DB write, decrypted on read (`tryDecryptMessage()` in render, so a post encrypted with another key is hidden instead of crashing the page)
 4. **Utilities**: `src/lib/cryptoClient.ts` - `encryptMessage()`, `decryptMessage()`, `tryDecryptMessage()`, `generateSymmetricKey()`
 
-The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server except during AI summary generation (passed via headers). It lives only in memory: if everyone leaves or reloads, the posts can no longer be decrypted. Card sorting sends the decrypted text of the posts instead of the key, and its category names are encrypted like posts.
+The symmetric key is stored in Zustand (`usePresenceStore`) and never sent to the server. It lives only in memory: if everyone leaves or reloads, the posts can no longer be decrypted. The AI features get the decrypted text of the posts instead of the key, and the card sorting's category names are encrypted like posts.
 
 #### State Management (Zustand)
 Main stores:
@@ -177,13 +183,17 @@ Main stores:
 - **useRetroSummaryStore**: AI summary display content
 - **useThemeStore**: Light / dark / system theme, saved in `localStorage` key `snapretro-theme`; toggles `.dark` on `<html>`. The inline script in `index.html` applies it before the first paint and must stay in sync with it
 
+#### AI Edge Functions
+- `summarize` and `categorize` in `supabase/functions` (Deno). Both use the Vercel AI SDK with OpenRouter (`getAiModel()` in `_shared/ai.ts`), validate the body with zod and answer CORS (`_shared/cors.ts`): the SPA calls them from another origin.
+- Secrets `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`: locally from `.env` (`pnpm dev:functions`), in production with `supabase secrets set`. Deploy with `supabase functions deploy summarize categorize`.
+- `verify_jwt = false` in `supabase/config.toml`: the Publishable key is not a JWT and there are no user sessions yet. They are public endpoints, like the data API; phase 4 can check the caller.
+- npm imports are pinned in each function's `deno.json` (same versions as the SPA's AI SDK). Do not commit `deno.lock`.
+- Functions cannot import from `src/`: the request/response shapes are mirrored by hand (`src/lib/summary.ts`, `src/lib/categorization.ts`).
+
 #### AI Summary Generation
-- Endpoint: `POST /api/summarize` (temporary Next.js route handler)
-- Uses Vercel AI SDK with OpenRouter (`getAiModel()` in `src/app/api/ai.ts`, shared with card sorting). The server reads `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
-- Decrypts all posts server-side using symmetric key from request headers
-- Generates markdown summary prioritizing posts by vote count
-- Only admin can trigger summary generation
-- Legacy endpoint (`/api/summarize-legacy`) uses the same OpenRouter configuration and returns JSON.
+- The host turns on "Generate Summary with AI" when ending the retro. `useSummarize` decrypts the posts in the browser and `buildSummaryInput()` (`src/lib/summary.ts`) keeps only the host, date, participants and, per column, each readable post's text and vote count, most-voted first.
+- It streams from the `summarize` function through `useCompletion` (`edgeFunctionRequest()` in `src/supabaseClient.ts` gives the URL and headers).
+- `RetroContextProvider` broadcasts the final text with `end-retro`. If the AI summary fails, the host gets a toast and the summary without AI (`generateMarkdownFromJSON()`) is broadcast instead, so the retro still ends for everyone.
 
 ### Local Development Setup
 
@@ -200,7 +210,7 @@ Main stores:
    OPENROUTER_MODEL=google/gemini-2.5-flash-lite
    ```
    `VITE_*` variables are inlined at build time: they must be set when running `pnpm build`.
-4. `pnpm dev`
+4. `pnpm dev`, plus `pnpm dev:functions` for the AI features
 
 ### Path Aliases
 The project uses `@/*` to reference `src/*` (tsconfig `paths`, resolved by Vite via `resolve.tsconfigPaths`):
@@ -210,7 +220,7 @@ import { ROUTES } from '@/constants/routes';
 ```
 
 ### Important Conventions
-- **No `'use client'` / `'use server'`**: everything under `src/` (except `src/app/api`) is browser code.
+- **No `'use client'` / `'use server'`**: everything under `src/` is browser code. Server code lives only in `supabase/` (SQL functions, Edge Functions).
 - **Data access only through RPC**: never query tables from the client; go through `src/lib/retrospectiveApi.ts`.
 - **Env vars**: read with `import.meta.env.VITE_*`; declare new ones in `src/vite-env.d.ts`. Never put secrets in `VITE_*` variables.
 - **Encryption**: All user-generated content (posts) must be encrypted before DB write
