@@ -8,9 +8,10 @@ export function useUpdateSectionTitleMutation() {
 
   return useMutation({
     mutationFn: updateSectionName,
-    onSuccess: (_data, { retrospectiveId }) => {
-      queryClient.invalidateQueries({ queryKey: retrospectiveQueryKey(retrospectiveId) });
-    }
+    // Returning the promise keeps mutateAsync pending until the new name has been fetched, so the
+    // optimistic title never flips back to the old one. Also resyncs on error.
+    onSettled: (_data, _error, { retrospectiveId }) =>
+      queryClient.invalidateQueries({ queryKey: retrospectiveQueryKey(retrospectiveId) })
   });
 }
 

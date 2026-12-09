@@ -1,6 +1,7 @@
 import { memo, startTransition, useOptimistic, useRef, useState } from 'react';
 import { CornerDownLeftIcon, PencilIcon } from 'lucide-react';
 import { nanoid } from 'nanoid';
+import { toast } from 'sonner';
 import { useShallow } from 'zustand/shallow';
 
 import { RetrospectiveSection } from '@/types/Retro';
@@ -146,7 +147,12 @@ export const RetroCard = memo(function RetroCard({
         duplicateOf: null
       };
 
-      addOptimisticPosts((prev) => [...prev, { ...newPost, content: encryptedContent }]);
+      // Shown until the action ends, i.e. once the saved post has been fetched (see
+      // useCreatePostMutation). If that refetch lands first, the saved post, with the same
+      // ciphertext, takes its place instead of showing twice.
+      addOptimisticPosts((prev) =>
+        prev.some((post) => post.content === encryptedContent) ? prev : [...prev, newPost]
+      );
 
       postFormRef.current?.reset();
 
@@ -163,65 +169,71 @@ export const RetroCard = memo(function RetroCard({
     }
   };
 
-  const handleDestroyPost = async (postId: string) => {
-    startTransition(() => {
+  // Deleting and voting show at once and stay shown while the async transition is pending, which
+  // lasts until the saved data has been fetched (see the mutations). If saving fails, the change
+  // goes away by itself.
+  const handleDestroyPost = (postId: string) => {
+    startTransition(async () => {
       addOptimisticPosts((prev) => prev.filter((post) => post.id !== postId));
+
+      try {
+        await deletePostMutation.mutateAsync({ retrospectiveId, postId });
+        revalidatePageBroadcast(retrospectiveId);
+      } catch (error) {
+        console.error('Error deleting post:', error);
+        toast.error('Could not delete the post');
+      }
     });
-
-    await deletePostMutation.mutateAsync({ retrospectiveId, postId });
-
-    revalidatePageBroadcast(retrospectiveId);
   };
 
   const handleChangeSectionTitle = async () => {
     addOptimisticTitle(newSectionTitle);
 
-    await updateSectionTitleMutation.mutateAsync({
-      retrospectiveId,
-      sectionId: section.id,
-      name: newSectionTitle
-    });
-
-    revalidatePageBroadcast(retrospectiveId);
+    try {
+      await updateSectionTitleMutation.mutateAsync({
+        retrospectiveId,
+        sectionId: section.id,
+        name: newSectionTitle
+      });
+      revalidatePageBroadcast(retrospectiveId);
+    } catch (error) {
+      console.error('Error renaming column:', error);
+      toast.error('Could not rename the column');
+    }
 
     setIsEditingSectionTitle(false);
   };
 
-  const handlePostVoting = async (postId: string, hasVoted: boolean) => {
-    if (hasVoted) {
-      startTransition(() => {
-        addOptimisticPosts((prev) =>
-          prev.map((post) => {
-            if (post.id === postId) {
-              return {
-                ...post,
-                votes: post.votes.filter((id) => id !== currentUser.id)
-              };
-            }
-            return post;
-          })
-        );
-      });
-      await removeVoteMutation.mutateAsync({ retrospectiveId, postId, userId: currentUser.id });
+  const handlePostVoting = (postId: string, hasVoted: boolean) => {
+    // Idempotent: if the refetch lands before the transition ends, this runs again on its data,
+    // which already has the vote.
+    const updateVotes = (votes: string[]) =>
+      hasVoted
+        ? votes.filter((id) => id !== currentUser.id)
+        : votes.includes(currentUser.id)
+          ? votes
+          : [...votes, currentUser.id];
 
-      revalidatePageBroadcast(retrospectiveId);
-    } else {
-      startTransition(() => {
-        addOptimisticPosts((prev) =>
-          prev.map((post) => {
-            if (post.id === postId) {
-              return {
-                ...post,
-                votes: [...post.votes, currentUser.id]
-              };
-            }
-            return post;
-          })
-        );
-      });
-      await addVoteMutation.mutateAsync({ retrospectiveId, postId, userId: currentUser.id });
-      revalidatePageBroadcast(retrospectiveId);
-    }
+    startTransition(async () => {
+      addOptimisticPosts((prev) =>
+        prev.map((post) =>
+          post.id === postId ? { ...post, votes: updateVotes(post.votes) } : post
+        )
+      );
+
+      try {
+        const vote = { retrospectiveId, postId, userId: currentUser.id };
+        if (hasVoted) {
+          await removeVoteMutation.mutateAsync(vote);
+        } else {
+          await addVoteMutation.mutateAsync(vote);
+        }
+        revalidatePageBroadcast(retrospectiveId);
+      } catch (error) {
+        console.error('Error voting:', error);
+        toast.error('Could not save your vote');
+      }
+    });
   };
 
   const canPost = allowMessages;
