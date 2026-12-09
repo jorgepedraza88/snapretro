@@ -1452,3 +1452,81 @@ describe('end_retrospective and set_retrospective_admin', () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Expiry (pg_cron runs private.delete_expired_retrospectives() every minute)
+// ---------------------------------------------------------------------------
+
+describe('delete_expired_retrospectives', () => {
+  let db: PGlite;
+
+  before(async () => {
+    db = await createDatabase();
+  });
+
+  after(() => db.close());
+
+  /** A retrospective with a post in a category, created and maybe ended this long ago. */
+  async function retrospectiveFrom(createdAgo: string, endedAgo?: string | null) {
+    const id = await createRetrospective(db);
+    const sectionId = (await getRetrospective(db, id)).sections[0].id;
+    const post = await createPost(db, id, sectionId);
+    await savePostCategories(db, id, [
+      { section_id: sectionId, name: CIPHERTEXT, posts: [{ id: post.id }] }
+    ]);
+    if (endedAgo !== undefined) {
+      await rpc(db, 'end_retrospective', { p_id: id });
+    }
+    await db.query(
+      `update public.retrospectives
+          set created_at = now() - $2::interval,
+              end_date = case when $3::interval is null then null else now() - $3::interval end
+        where id = $1`,
+      [id, createdAgo, endedAgo ?? null]
+    );
+    return id;
+  }
+
+  async function remainingIds(ids: string[]) {
+    const { rows } = await db.query<{ id: string }>(
+      'select id from public.retrospectives where id = any($1) order by created_at',
+      [ids]
+    );
+    return rows.map((row) => row.id);
+  }
+
+  it('deletes ended retros after 10 minutes and unfinished ones after 6 hours', async () => {
+    const endedLongAgo = await retrospectiveFrom('1 hour', '11 minutes');
+    const endedRecently = await retrospectiveFrom('1 hour', '9 minutes');
+    // Ended before end_date was always set: the creation time counts.
+    const endedWithoutDate = await retrospectiveFrom('11 minutes', null);
+    const abandoned = await retrospectiveFrom('6 hours 1 minute');
+    const running = await retrospectiveFrom('5 hours 59 minutes');
+    const all = [endedLongAgo, endedRecently, endedWithoutDate, abandoned, running];
+
+    const { rows } = await db.query<{ deleted: number }>(
+      'select private.delete_expired_retrospectives() as deleted'
+    );
+
+    assert.equal(rows[0].deleted, 3);
+    assert.deepEqual(await remainingIds(all), [running, endedRecently]);
+
+    // Their sections, posts and categories went with them: only the two kept retros' are left.
+    const { rows: left } = await db.query(
+      `select (select count(distinct retrospective_id)::int
+                 from public.retrospective_sections) as retros_with_sections,
+              (select count(*)::int from public.retrospective_posts) as posts,
+              (select count(*)::int from public.retrospective_categories) as categories`
+    );
+    assert.deepEqual(left[0], { retros_with_sections: 2, posts: 2, categories: 2 });
+  });
+
+  it('clients cannot run it', async () => {
+    for (const role of ['anon', 'authenticated'] as const) {
+      await assertSqlState(
+        queryAs(db, role, 'select private.delete_expired_retrospectives()'),
+        '42501'
+      );
+    }
+  });
+});

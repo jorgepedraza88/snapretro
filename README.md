@@ -120,6 +120,10 @@ own Supabase instance. Apply SnapRetro's migrations from the repository root.
 pnpm exec supabase db push --db-url "<postgres-connection-string>"
 ```
 
+The migrations also schedule a `pg_cron` job that deletes ended retrospectives 10 minutes after they
+end, and unfinished ones 6 hours after they were created. Supabase's images include pg_cron; on a
+database without it the job is skipped and retrospectives are never deleted.
+
 Set the instance's API URL and public client key in the `VITE_SUPABASE_*` variables before building.
 Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work. On Vercel,
 [`vercel.json`](vercel.json) already does this.
