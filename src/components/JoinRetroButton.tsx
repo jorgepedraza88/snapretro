@@ -1,28 +1,24 @@
-'use client';
-
 import { useState } from 'react';
-import { HiArrowRight as GoRetroIcon, HiOutlineUserPlus as JoinIcon } from 'react-icons/hi2';
-import { ImSpinner as SpinnerIcon } from 'react-icons/im';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router';
+import { ArrowRightIcon, Loader2Icon, LogInIcon } from 'lucide-react';
 
-// Components
-import { Button } from './ui/button';
-import { Input } from './ui/input';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export function JoinRetroButton() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [retroId, setRetroId] = useState('');
   const [isAddingId, setIsAddingId] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const onSubmitRetroId = (e: React.FormEvent<HTMLFormElement>) => {
-    setIsLoading(true);
     e.preventDefault();
+    setIsLoading(true);
     // TODO: Check if valid ID and then redirect
-    router.push(`/retro/${retroId}`);
+    navigate(`/retro/${retroId.trim()}`);
   };
 
-  const onBlur = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     if (e.target.value.trim() === '') {
       setIsAddingId(false);
     }
@@ -30,30 +26,27 @@ export function JoinRetroButton() {
 
   if (isAddingId) {
     return (
-      <form onSubmit={onSubmitRetroId} className="flex w-full gap-2">
+      <form onSubmit={onSubmitRetroId} className="flex w-full gap-2 sm:w-auto">
         <Input
-          className="w-full min-w-48"
+          className="h-11 w-full bg-card sm:w-64"
           placeholder="Enter a #Retro ID"
+          aria-label="Retrospective ID"
           onChange={(e) => setRetroId(e.target.value)}
           onBlur={onBlur}
-          tabIndex={0}
+          required
           autoFocus
         />
-        <Button type="submit" variant="secondary" disabled={isLoading}>
-          {isLoading ? <SpinnerIcon className="animate-spin" /> : <GoRetroIcon size={24} />}
+        <Button type="submit" size="icon-lg" className="size-11" disabled={isLoading}>
+          {isLoading ? <Loader2Icon className="animate-spin" /> : <ArrowRightIcon />}
+          <span className="sr-only">Join</span>
         </Button>
       </form>
     );
   }
 
   return (
-    <Button
-      variant="outline"
-      size="lg"
-      className="w-full lg:w-auto"
-      onClick={() => setIsAddingId(true)}
-    >
-      <JoinIcon size={24} />
+    <Button variant="outline" size="lg" className="h-11 px-5" onClick={() => setIsAddingId(true)}>
+      <LogInIcon />
       Join into a retrospective
     </Button>
   );

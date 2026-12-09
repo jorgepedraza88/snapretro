@@ -10,6 +10,7 @@ test('should create a new retro', async ({ page }) => {
   await expect(page.getByText('Create your Retrospective')).toBeVisible();
 
   // Fill the form
+  await page.getByLabel('Retrospective Name').fill('Sprint 24 Retro');
   await page.getByLabel('Your Name').fill('John Doe');
 
   // Click add secret word
@@ -24,8 +25,8 @@ test('should create a new retro', async ({ page }) => {
   // Expect to be redirected to the retro page
   await page.waitForURL('**/retro/*');
 
-  // Expect to render navigation as admin
-  await expect(page.getByRole('button', { name: 'Buy me a coffee!' })).toBeVisible();
+  // Expect to render the retro navigation ("Buy me a Coffee!" is only a tooltip on an icon link)
+  await expect(page.locator('a[href="https://www.buymeacoffee.com/jorgepedraza"]')).toBeVisible();
 
   // Expect to render admin actions
   await expect(page.getByText('Columns')).toBeVisible();

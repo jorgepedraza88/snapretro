@@ -1,186 +1,278 @@
-'use client';
-
 import { useEffect } from 'react';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { useShallow } from 'zustand/shallow';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { type RetrospectiveData } from '@/types/Retro';
-import { editRetroAdminId, revalidate } from '@/app/actions';
+import { retrospectiveQueryKey } from '@/hooks/api/query/useRetrospectiveQuery';
 import REALTIME_EVENT_KEYS from '@/constants/realtimeEventKeys';
+import { getOnlineUsers } from '@/lib/presence';
+import { createRealtimeChannel } from '@/lib/realtimeChannel';
+import { setRetrospectiveAdmin } from '@/lib/retrospectiveApi';
 import { useAdminStore } from '@/stores/useAdminStore';
 import { usePresenceStore, UserPresence } from '@/stores/usePresenceStore';
 import { useRetroSummaryStore } from '@/stores/useRetroSummaryStore';
+import { useTypingStore } from '@/stores/useTypingStore';
 import { supabase } from '@/supabaseClient';
-import { useRealtimeActions } from './useRealtimeActions';
-import { useToast } from './useToast';
 
+/** How long the host may be offline (e.g. reloading the page) before someone else takes over. */
+const HOST_GRACE_PERIOD_MS = 5000;
+/** A `writing` broadcast shows "Typing..." for this long unless the writer renews it. */
+const TYPING_TIMEOUT_MS = 6000;
+
+/** The user connected the longest; every client sees the same presence data, so all agree. */
+function pickNextHost(users: UserPresence[]): UserPresence | undefined {
+  return [...users].sort(
+    (a, b) => (a.joinedAt ?? Infinity) - (b.joinedAt ?? Infinity) || a.id.localeCompare(b.id)
+  )[0];
+}
+
+/**
+ * Joins the retrospective's Realtime channel: presence (who is online, who hosts) and the
+ * broadcasts that keep every participant in sync. Handlers read the stores when an event
+ * arrives, so they always act on the current host, key and user.
+ */
 export const useRealtimeSubscription = (retrospectiveData: RetrospectiveData) => {
-  const { toast } = useToast();
-  const { setDisplayedContent } = useRetroSummaryStore();
-  const { sendSymmetricKeyBroadcast } = useRealtimeActions();
-  const {
-    adminId,
-    currentUser,
-    symmetricKey,
-    setAdminId,
-    setCurrentUser,
-    updateOnlineUsers,
-    addToParticipantHistory,
-    handleAdminChange,
-    setChannel,
-    setSymmetricKey
-  } = usePresenceStore(
-    useShallow((state) => ({
-      currentUser: state.currentUser,
-      adminId: state.adminId,
-      symmetricKey: state.symmetricKey,
-      setAdminId: state.setAdminId,
-      setSymmetricKey: state.setSymmetricKey,
-      setCurrentUser: state.setCurrentUser,
-      updateOnlineUsers: state.updateOnlineUsers,
-      addToParticipantHistory: state.addToParticipantHistory,
-      handleAdminChange: state.handleAdminChange,
-      setChannel: state.setChannel
-    }))
-  );
-  const { setTimerState, setTimeLeft } = useAdminStore(
-    useShallow((state) => ({
-      setTimerState: state.setTimerState,
-      setTimeLeft: state.setTimeLeft
-    }))
-  );
-
-  function getPresenceActiveUsers(channel: RealtimeChannel) {
-    const presenceState = channel.presenceState<UserPresence>();
-    return Object.values(presenceState).flat();
-  }
-
-  function displayNewAdminToast(channel: RealtimeChannel, newAdminId: string) {
-    const activeUsers = getPresenceActiveUsers(channel);
-    const newAdmin = activeUsers.find((user) => user.id === newAdminId);
-
-    const isCurrentUserAdmin = newAdmin?.id === currentUser.id;
-    const toastMessage = isCurrentUserAdmin
-      ? 'You are now the host'
-      : `${newAdmin?.name} is now the host`;
-
-    toast({ title: toastMessage });
-  }
+  const queryClient = useQueryClient();
+  const retrospectiveId = retrospectiveData.id;
+  const currentUserId = usePresenceStore((state) => state.currentUser.id);
 
   useEffect(() => {
-    const channel = supabase.channel(`retrospective:${retrospectiveData.id}`, {
-      config: { presence: { key: currentUser.id } }
-    });
+    usePresenceStore.getState().enterRetrospective(retrospectiveId);
+    useRetroSummaryStore.getState().enterRetrospective(retrospectiveId);
+  }, [retrospectiveId]);
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const activeUsers = getPresenceActiveUsers(channel);
-        updateOnlineUsers(activeUsers);
+  // The database decides who hosts; a host change is saved there and then refetched.
+  useEffect(() => {
+    usePresenceStore.getState().setAdminId(retrospectiveData.adminId);
+  }, [retrospectiveId, retrospectiveData.adminId]);
 
-        // Add all active users to participant history
-        activeUsers.forEach((user) => {
-          addToParticipantHistory(user);
-        });
+  useEffect(() => {
+    const topic = `retrospective:${retrospectiveId}`;
+    const joinedAt = Date.now();
+    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    let hostTimer: ReturnType<typeof setTimeout> | undefined;
+    let channel: RealtimeChannel | undefined;
+    let hasSynced = false;
+    let cancelled = false;
 
-        if (!adminId) {
-          setAdminId(retrospectiveData.adminId);
+    const presence = () => usePresenceStore.getState();
+
+    const refetchRetrospective = () =>
+      queryClient.invalidateQueries({ queryKey: retrospectiveQueryKey(retrospectiveId) });
+
+    const broadcast = (event: string, payload: Record<string, unknown>) => {
+      void channel?.send({ type: 'broadcast', event, payload });
+    };
+
+    const stopTyping = (sectionId: string, userId: string) => {
+      const timerKey = `${sectionId}:${userId}`;
+      clearTimeout(typingTimers.get(timerKey));
+      typingTimers.delete(timerKey);
+      useTypingStore.getState().setTyping(sectionId, userId, false);
+    };
+
+    const startTyping = (sectionId: string, userId: string) => {
+      const timerKey = `${sectionId}:${userId}`;
+      clearTimeout(typingTimers.get(timerKey));
+      typingTimers.set(
+        timerKey,
+        setTimeout(() => stopTyping(sectionId, userId), TYPING_TIMEOUT_MS)
+      );
+      useTypingStore.getState().setTyping(sectionId, userId, true);
+    };
+
+    const stopTypingEverywhere = (userId: string) => {
+      for (const timerKey of [...typingTimers.keys()]) {
+        const [sectionId, typingUserId] = timerKey.split(':');
+        if (typingUserId === userId) {
+          stopTyping(sectionId, userId);
         }
+      }
+    };
 
-        const currentAdmin = activeUsers.find((user) => user.id === adminId);
+    const isHostOnline = (ch: RealtimeChannel) => {
+      const { adminId } = presence();
+      return !!adminId && getOnlineUsers(ch).some((user) => user.id === adminId);
+    };
 
-        // TODO: Change this, because the retro won't exist when there are no users
-        if (!currentAdmin && activeUsers.length > 0) {
-          // If there are users in the retrospective and there is no admin, assign the first user as admin
-          handleAdminChange(activeUsers[0].id);
+    // Checks again after the grace period, while the retrospective has no host online.
+    const watchHost = (ch: RealtimeChannel) => {
+      if (isHostOnline(ch)) {
+        clearTimeout(hostTimer);
+        hostTimer = undefined;
+      } else if (!hostTimer) {
+        hostTimer = setTimeout(() => {
+          hostTimer = undefined;
+          void takeOverIfHostLeft(ch);
+        }, HOST_GRACE_PERIOD_MS);
+      }
+    };
+
+    // The longest-present user saves themselves as host and tells the others.
+    const takeOverIfHostLeft = async (ch: RealtimeChannel) => {
+      const retrospective = queryClient.getQueryData<RetrospectiveData>(
+        retrospectiveQueryKey(retrospectiveId)
+      );
+
+      if (cancelled || isHostOnline(ch) || retrospective?.status === 'ended') {
+        return;
+      }
+
+      const nextHost = pickNextHost(getOnlineUsers(ch));
+
+      if (nextHost && nextHost.id === presence().currentUser.id) {
+        try {
+          await setRetrospectiveAdmin(retrospectiveId, nextHost.id);
+          broadcast(REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN, { newAdminId: nextHost.id });
+          toast('You are now the host');
+        } catch (error) {
+          console.error('Could not take over as host:', error);
         }
-      })
-      .on('presence', { event: 'join' }, ({ key, newPresences }) => {
-        const isCurrentUser = key === currentUser.id;
-        const isCurrentUserAdmin = adminId === currentUser.id;
+      }
 
-        if (symmetricKey && isCurrentUserAdmin) {
-          sendSymmetricKeyBroadcast(retrospectiveData.id, symmetricKey);
-        }
+      // Also picks up a host change we missed (e.g. while joining). Keep watching until the
+      // new host shows up.
+      await refetchRetrospective();
+      if (!cancelled) {
+        watchHost(ch);
+      }
+    };
 
-        // Add new user to participant history
-        if (newPresences[0]) {
-          addToParticipantHistory(newPresences[0] as unknown as UserPresence);
-        }
-
-        if (isCurrentUser) {
-          return;
-        }
-
-        toast({ title: `${newPresences[0]?.name} joined` });
-      })
-      .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
-        const isCurrentUser = key === currentUser.id;
-
-        if (isCurrentUser) {
-          return;
-        }
-
-        toast({ title: `${leftPresences[0]?.name} left` });
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN }, async ({ payload }) => {
-        const { newAdminId } = payload;
-        await handleAdminChange(newAdminId);
-        await editRetroAdminId({
-          retrospectiveId: retrospectiveData.id,
-          newAdminId
-        });
-
-        displayNewAdminToast(channel, newAdminId);
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.REVALIDATE }, revalidate)
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.END_RETRO }, ({ payload }) => {
-        if (currentUser.id !== adminId) {
-          setDisplayedContent(payload.finalSummary);
-          revalidate();
-        }
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.DISCONNECT_USER }, async ({ payload }) => {
-        const { userId } = payload;
-        const activeUsers = getPresenceActiveUsers(channel);
-        const user = activeUsers.find((user) => user.id === userId);
-
-        if (userId === currentUser.id) {
-          setCurrentUser({ ...currentUser, hasBeenDisconnected: true });
-          channel.untrack(user);
-          return;
-        }
-
-        const filteredUsers = activeUsers.filter((user) => user.id !== userId);
-        updateOnlineUsers(filteredUsers);
-        toast({ title: `${user?.name} has been kicked from the session`, variant: 'destructive' });
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.TIMER }, async ({ payload }) => {
-        setTimerState(payload.timerState);
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.RESET_TIMER }, async ({ payload }) => {
-        setTimerState('off');
-        setTimeLeft(payload.defaultTime);
-      })
-      .on('broadcast', { event: REALTIME_EVENT_KEYS.DISTRIBUTE_KEY }, async ({ payload }) => {
-        if (!symmetricKey) {
-          setSymmetricKey(payload.symmetricKey);
-        }
+    const subscribe = async () => {
+      const ch = await createRealtimeChannel(topic, {
+        config: { presence: { key: currentUserId } }
       });
 
-    channel.subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        // Track current user presence to the channel
-        await channel.track(currentUser);
-        setChannel(channel);
-
-        // Add current user to participant history when they first connect
-        addToParticipantHistory(currentUser);
+      if (cancelled) {
+        void supabase.removeChannel(ch);
+        return;
       }
-    });
+
+      channel = ch;
+
+      ch.on('presence', { event: 'sync' }, () => {
+        hasSynced = true;
+        const onlineUsers = getOnlineUsers(ch);
+        presence().updateOnlineUsers(onlineUsers);
+        onlineUsers.forEach((user) => presence().addToParticipantHistory(user));
+        watchHost(ch);
+      })
+        .on('presence', { event: 'join' }, ({ key, newPresences }) => {
+          const { currentUser, symmetricKey } = presence();
+
+          if (key === currentUser.id) {
+            return;
+          }
+
+          // Everyone holding the key hands it over, so newcomers get it even after the host
+          // left, and a participant who reloaded the page gets it back.
+          if (symmetricKey) {
+            broadcast(REALTIME_EVENT_KEYS.DISTRIBUTE_KEY, { symmetricKey });
+          }
+
+          // Before the first sync, these are the people who were already here.
+          if (hasSynced) {
+            toast(`${newPresences[0]?.name} joined`);
+            // Their changes from before they (re)joined were not announced.
+            void refetchRetrospective();
+          }
+        })
+        .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
+          // Still online in another tab.
+          if (key === presence().currentUser.id || getOnlineUsers(ch).some((u) => u.id === key)) {
+            return;
+          }
+
+          stopTypingEverywhere(key);
+          toast(`${leftPresences[0]?.name} left`);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.ASSIGN_NEW_ADMIN }, ({ payload }) => {
+          const newHost = getOnlineUsers(ch).find((user) => user.id === payload.newAdminId);
+          void refetchRetrospective();
+          toast(`${newHost?.name ?? 'Someone else'} is now the host`);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.REVALIDATE }, () => {
+          void refetchRetrospective();
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.END_RETRO }, ({ payload }) => {
+          const { currentUser, adminId } = presence();
+
+          if (currentUser.id !== adminId) {
+            useRetroSummaryStore.getState().setDisplayedContent(payload.finalSummary);
+            void refetchRetrospective();
+          }
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.DISCONNECT_USER }, ({ payload }) => {
+          const { userId } = payload;
+          const { currentUser, setCurrentUser, updateOnlineUsers } = presence();
+          const onlineUsers = getOnlineUsers(ch);
+
+          if (userId === currentUser.id) {
+            setCurrentUser({ ...currentUser, hasBeenDisconnected: true });
+            void ch.untrack();
+            return;
+          }
+
+          updateOnlineUsers(onlineUsers.filter((user) => user.id !== userId));
+          const user = onlineUsers.find((onlineUser) => onlineUser.id === userId);
+          toast.error(`${user?.name} has been kicked from the session`);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.TIMER }, ({ payload }) => {
+          useAdminStore.getState().setTimerState(payload.timerState);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.RESET_TIMER }, ({ payload }) => {
+          const { setTimerState, setTimeLeft } = useAdminStore.getState();
+          setTimerState('off');
+          setTimeLeft(payload.defaultTime);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.DISTRIBUTE_KEY }, ({ payload }) => {
+          const { symmetricKey, setSymmetricKey } = presence();
+
+          if (!symmetricKey && typeof payload.symmetricKey === 'string') {
+            setSymmetricKey(payload.symmetricKey);
+          }
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.WRITING }, ({ payload }) => {
+          startTyping(payload.sectionId, payload.userId);
+        })
+        .on('broadcast', { event: REALTIME_EVENT_KEYS.STOP_WRITING }, ({ payload }) => {
+          stopTyping(payload.sectionId, payload.userId);
+        });
+
+      ch.subscribe(async (status) => {
+        if (status !== 'SUBSCRIBED' || cancelled) {
+          return;
+        }
+
+        // Also runs after a reconnection; joinedAt stays the same so the user keeps their
+        // place in the host succession.
+        const { currentUser } = presence();
+        await ch.track({
+          id: currentUser.id,
+          name: currentUser.name,
+          avatarUrl: currentUser.avatarUrl,
+          joinedAt
+        });
+        presence().setChannel(ch);
+        presence().addToParticipantHistory(currentUser);
+        // Catch up on what changed while we were not listening (cached data, reconnections).
+        void refetchRetrospective();
+      });
+    };
+
+    void subscribe();
 
     return () => {
-      supabase.removeChannel(channel).catch((err) => console.error('Cleanup error:', err));
-      setChannel(null);
+      cancelled = true;
+      clearTimeout(hostTimer);
+      typingTimers.forEach((timer) => clearTimeout(timer));
+      useTypingStore.getState().reset();
+      presence().setChannel(null);
+
+      if (channel) {
+        supabase.removeChannel(channel).catch((err) => console.error('Cleanup error:', err));
+      }
     };
-  }, []);
+  }, [retrospectiveId, currentUserId, queryClient]);
 };

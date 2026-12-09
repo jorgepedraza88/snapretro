@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SnapRetro</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64" />
+    <meta name="description" content="SnapRetro is a tool for running retrospectives" />
+    <script>
+      // Applies the saved color theme before the first paint, so the page never flashes in the
+      // wrong theme. Same storage key and rules as src/stores/useThemeStore.ts.
+      (function () {
+        try {
+          var theme = localStorage.getItem('snapretro-theme');
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
