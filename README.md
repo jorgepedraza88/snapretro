@@ -121,7 +121,8 @@ pnpm exec supabase db push --db-url "<postgres-connection-string>"
 ```
 
 Set the instance's API URL and public client key in the `VITE_SUPABASE_*` variables before building.
-Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work.
+Serve `dist/` with an `index.html` fallback so shared links under `/retro/:id` work. On Vercel,
+[`vercel.json`](vercel.json) already does this.
 
 To offer AI summaries and card sorting, run the Edge Functions in
 [`supabase/functions/`](supabase/functions/) with the `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
